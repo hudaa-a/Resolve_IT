@@ -1,0 +1,1 @@
+"""Documents du corpus. Squelette."""

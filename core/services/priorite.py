@@ -1,0 +1,1 @@
+"""Matrice de priorité. Squelette."""
