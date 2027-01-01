@@ -1,1 +1,1 @@
-"""Serveur MCP ResolvIT. Squelette."""
+"""Serveur MCP ResolvIT."""

@@ -13,13 +13,21 @@ from ai.schemas import ContexteUtilisateur
 from core.config import MCP_URL
 from core.erreurs import ErreurMetier
 
+# Délai maximum d'une requête MCP, connexion comprise.
+DELAI_MCP_SECONDES = 30
+
 
 @asynccontextmanager
 async def outils_mcp(ctx: ContexteUtilisateur) -> AsyncIterator[list[BaseTool]]:
     connecte = False
     try:
         url = os.getenv("MCP_URL", MCP_URL)
-        client = Client(url, auth=BearerAuth(ctx.jeton_mcp))
+        client = Client(
+            url,
+            auth=BearerAuth(ctx.jeton_mcp),
+            timeout=DELAI_MCP_SECONDES,
+            init_timeout=DELAI_MCP_SECONDES,
+        )
         async with MCPAdapter(client) as adapter:
             try:
                 outils = await adapter.list_tools()
