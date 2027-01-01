@@ -17,7 +17,7 @@ export default function FenetreConfirmation({ titre, resume, onAccepter, onRefus
             className="rounded border border-slate-300 px-3 py-2 text-sm"
             onClick={onRefuser}
           >
-            Refuser
+            Annuler
           </button>
           <button
             type="button"
