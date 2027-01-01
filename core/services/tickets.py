@@ -33,6 +33,14 @@ TRANSITIONS: dict[StatutTicket, set[StatutTicket]] = {
 }
 
 DELAI_REOUVERTURE = timedelta(days=7)
+_ORDRE_PRIORITE = {Priorite.P1: 1, Priorite.P2: 2, Priorite.P3: 3, Priorite.P4: 4}
+_TAILLE_PAGE = 20
+_ORDRE_TRANSITIONS = (
+    StatutTicket.en_cours,
+    StatutTicket.resolu,
+    StatutTicket.cloture,
+    StatutTicket.rouvert,
+)
 
 
 def _utc(dt: datetime | None) -> datetime | None:
@@ -58,9 +66,9 @@ def _options_ticket():
         joinedload(Ticket.technicien),
         joinedload(Ticket.equipement),
         joinedload(Ticket.service),
-        selectinload(Ticket.historique),
-        selectinload(Ticket.interventions),
-        selectinload(Ticket.commentaires),
+        selectinload(Ticket.historique).joinedload(HistoriqueTicket.auteur),
+        selectinload(Ticket.interventions).joinedload(Intervention.technicien),
+        selectinload(Ticket.commentaires).joinedload(Commentaire.auteur),
     )
 
 
@@ -85,6 +93,20 @@ def obtenir_ticket(session: Session, utilisateur: Utilisateur, numero: str) -> T
     return ticket
 
 
+def transitions_autorisees(utilisateur: Utilisateur, ticket: Ticket) -> list[str]:
+    """Statuts proposables selon le rôle, la table de transitions et le délai de réouverture."""
+    cibles = set(TRANSITIONS.get(ticket.statut, set()))
+    if ticket.statut == StatutTicket.cloture:
+        cloture_le = _utc(ticket.cloture_le)
+        if cloture_le is None or maintenant_utc() - cloture_le > DELAI_REOUVERTURE:
+            cibles.discard(StatutTicket.rouvert)
+    if utilisateur.role == Role.utilisateur:
+        cibles &= {StatutTicket.cloture, StatutTicket.rouvert}
+    elif utilisateur.role not in (Role.technicien, Role.administrateur):
+        return []
+    return [statut.value for statut in _ORDRE_TRANSITIONS if statut in cibles]
+
+
 def lister_tickets(
     session: Session,
     utilisateur: Utilisateur,
@@ -92,6 +114,8 @@ def lister_tickets(
     priorite: str | None = None,
     categorie: str | None = None,
     periode_jours: int | None = None,
+    tri: str | None = None,
+    page: int | None = None,
 ) -> list[Ticket]:
     utilisateur = _charger_utilisateur(session, utilisateur)
     requete = select(Ticket).options(*_options_ticket()).order_by(Ticket.cree_le.desc())
@@ -126,7 +150,24 @@ def lister_tickets(
         depuis = maintenant_utc() - timedelta(days=periode_jours)
         requete = requete.where(Ticket.cree_le >= depuis)
 
-    return list(session.scalars(requete).unique())
+    tickets = list(session.scalars(requete).unique())
+    if tri in (None, "", "creation"):
+        pass
+    elif tri == "priorite":
+        tickets.sort(key=lambda ticket: (_ORDRE_PRIORITE[ticket.priorite], ticket.echeance))
+    elif tri == "echeance":
+        tickets.sort(key=lambda ticket: ticket.echeance)
+    elif tri == "priorite_echeance":
+        tickets.sort(key=lambda ticket: (_ORDRE_PRIORITE[ticket.priorite], ticket.echeance))
+    else:
+        raise ErreurMetier("DONNEES_INVALIDES", "Le tri indiqué n'est pas valide.")
+
+    if page is not None:
+        if page < 1:
+            raise ErreurMetier("DONNEES_INVALIDES", "La page indiquée n'est pas valide.")
+        debut = (page - 1) * _TAILLE_PAGE
+        tickets = tickets[debut : debut + _TAILLE_PAGE]
+    return tickets
 
 
 def _prochain_numero(session: Session) -> str:
@@ -466,12 +507,18 @@ def changer_statut(
     commentaire: str | None = None,
 ) -> Ticket:
     utilisateur = _charger_utilisateur(session, utilisateur)
-    if utilisateur.role not in (Role.technicien, Role.administrateur):
-        raise ErreurMetier("ACCES_REFUSE")
     try:
         cible = StatutTicket(statut)
     except ValueError as exc:
         raise ErreurMetier("DONNEES_INVALIDES", "Le statut indiqué n'est pas valide.") from exc
+    if utilisateur.role == Role.utilisateur:
+        if cible == StatutTicket.cloture:
+            return cloturer_ticket(session, utilisateur, numero, commentaire=commentaire)
+        if cible == StatutTicket.rouvert:
+            return rouvrir_ticket(session, utilisateur, numero, commentaire=commentaire)
+        raise ErreurMetier("ACCES_REFUSE")
+    if utilisateur.role not in (Role.technicien, Role.administrateur):
+        raise ErreurMetier("ACCES_REFUSE")
     return _changer(session, utilisateur, numero, cible, commentaire, "statut")
 
 
