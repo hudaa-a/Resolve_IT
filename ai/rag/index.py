@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import threading
 from pathlib import Path
 
 import chromadb
@@ -14,6 +15,7 @@ from ai.schemas import MetaDocument
 from core.config import CHROMA_DIR, RACINE
 
 NOM_COLLECTION = "resolvit_corpus"
+_verrou = threading.Lock()
 
 
 def dossier_chroma() -> Path:
@@ -37,11 +39,6 @@ def collection():
 def indexer_document(chemin: Path, meta: MetaDocument) -> int:
     texte = extraire(Path(chemin))
     fragments = decouper(texte, meta.type)
-    col = collection()
-    retirer_document(meta.document_id)
-    if not fragments:
-        return 0
-
     contenus = [fragment["contenu"] for fragment in fragments]
     textes_indexes = [f"{meta.titre}. {contenu}" for contenu in contenus]
     ids = [f"{meta.document_id}:{index}" for index in range(len(fragments))]
@@ -60,17 +57,40 @@ def indexer_document(chemin: Path, meta: MetaDocument) -> int:
                 "etape": fragment["etape"] or "",
             }
         )
-    col.add(
-        ids=ids,
-        documents=contenus,
-        metadatas=metadonnees,
-        embeddings=encoder_passages(textes_indexes),
-    )
+    # Encoder avant de toucher l'index : un échec laisse les anciens fragments.
+    embeddings = encoder_passages(textes_indexes) if fragments else []
+
+    with _verrou:
+        col = collection()
+        anciens = col.get(
+            where={"document_id": meta.document_id},
+            include=["documents", "metadatas", "embeddings"],
+        )
+        if anciens["ids"]:
+            col.delete(ids=anciens["ids"])
+        try:
+            if fragments:
+                col.add(
+                    ids=ids,
+                    documents=contenus,
+                    metadatas=metadonnees,
+                    embeddings=embeddings,
+                )
+        except Exception:
+            if anciens["ids"]:
+                col.add(
+                    ids=anciens["ids"],
+                    documents=anciens["documents"],
+                    metadatas=anciens["metadatas"],
+                    embeddings=anciens["embeddings"],
+                )
+            raise
     return len(fragments)
 
 
 def retirer_document(document_id: str) -> None:
-    col = collection()
-    existants = col.get(where={"document_id": document_id})
-    if existants["ids"]:
-        col.delete(ids=existants["ids"])
+    with _verrou:
+        col = collection()
+        existants = col.get(where={"document_id": document_id})
+        if existants["ids"]:
+            col.delete(ids=existants["ids"])
