@@ -47,6 +47,24 @@ class JournalTour(AgentMiddleware):
         self._noter(request, resultat, debut)
         return resultat
 
+    def noter(
+        self,
+        nom: str,
+        parametres: dict[str, Any] | None,
+        resultat: str,
+        succes: bool,
+        duree_ms: int,
+    ) -> None:
+        self.appels.append(
+            AppelOutil(
+                nom=nom,
+                parametres=_parametres_surs(parametres),
+                resultat=resultat[:500],
+                succes=succes,
+                duree_ms=max(0, duree_ms),
+            )
+        )
+
     def _noter(self, request, resultat, debut: float) -> None:
         texte, succes = _texte_resultat(resultat)
         self.appels.append(

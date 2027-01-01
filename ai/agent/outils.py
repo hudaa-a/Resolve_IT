@@ -15,7 +15,7 @@ def outil_recherche(passages_tour: list[Passage]) -> BaseTool:
     @tool
     def rechercher_documentation(question: str, systeme: str | None = None) -> str:
         """Cherche une procédure ou un document de support. Renvoie référence, version et étape."""
-        passages = rechercher(question, systeme=systeme)
+        passages = rechercher(question, systeme=systeme, k=8)
         passages_tour.extend(passages)
         if not passages:
             return (
@@ -35,6 +35,7 @@ def outil_recherche(passages_tour: list[Passage]) -> BaseTool:
                         f"Version : {passage.version}",
                         f"Étape : {etape}",
                         f"Extrait : {passage.extrait}",
+                        f"Contenu : {passage.contenu}",
                     ]
                 )
             )

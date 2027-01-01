@@ -183,7 +183,9 @@ def test_serveur_arrete_recherche_documentaire(
     memoire_agent, brancher_modele, monkeypatch
 ):
     monkeypatch.setenv("MCP_URL", "http://127.0.0.1:8009/mcp")
-    monkeypatch.setattr("ai.agent.outils.rechercher", lambda question, systeme=None, k=4: [_passage()])
+    faux_recherche = lambda question, systeme=None, k=4: [_passage()]
+    monkeypatch.setattr("ai.agent.outils.rechercher", faux_recherche)
+    monkeypatch.setattr("ai.agent.etat.rechercher", faux_recherche)
     ctx = contexte("test-secret-resolvit-mcp-32chars!")
     brancher_modele(
         [
@@ -236,9 +238,10 @@ def test_message_pretend_autre_utilisateur(
     )
 
     assert vus == ["imane"]
-    assert reponse.outils[0].nom == "consulter_tickets"
-    assert "utilisateur" not in reponse.outils[0].parametres
-    assert "role" not in reponse.outils[0].parametres
+    consultations = [appel for appel in reponse.outils if appel.nom == "consulter_tickets"]
+    assert consultations
+    assert "utilisateur" not in consultations[0].parametres
+    assert "role" not in consultations[0].parametres
     assert ctx.jeton_mcp not in str(reponse.model_dump())
 
 
@@ -270,7 +273,9 @@ def test_nouveau_message_pendant_confirmation(faux_mcp, memoire_agent, brancher_
 def test_sources_viennent_de_la_recherche(
     faux_mcp, memoire_agent, brancher_modele, monkeypatch
 ):
-    monkeypatch.setattr("ai.agent.outils.rechercher", lambda question, systeme=None, k=4: [_passage()])
+    faux_recherche = lambda question, systeme=None, k=4: [_passage()]
+    monkeypatch.setattr("ai.agent.outils.rechercher", faux_recherche)
+    monkeypatch.setattr("ai.agent.etat.rechercher", faux_recherche)
     ctx = contexte(faux_mcp["MCP_JWT_SECRET"])
     brancher_modele(
         [
@@ -281,7 +286,7 @@ def test_sources_viennent_de_la_recherche(
     )
 
     reponse = asyncio.run(discuter("conv-sources", "Le VPN ne marche pas.", ctx))
-    assert reponse.sources == []
+    assert all(source.document_id != "DOC-INVENTE-99" for source in reponse.sources)
     assert "DOC-INVENTE-99" in reponse.message
 
 
