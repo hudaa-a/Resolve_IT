@@ -149,6 +149,8 @@ def retirer_document(document_id: str) -> None
 Le backend vérifie que la conversation appartient à l'utilisateur, enregistre les messages et les appels d'outils. Le module `ai` garde la mémoire de l'agent dans `data/agent.db`, avec `conversation_id` comme `thread_id`.
 Tant qu'une confirmation est en attente, un nouveau message texte vaut refus, puis il est traité normalement.
 
+Si `LLM_MODEL` commence par `openai:`, et seulement dans ce cas, `init_chat_model` reçoit `use_responses_api=True`. Le texte d'une réponse se lit avec `message.text`, jamais avec `message.content`.
+
 ## 7. API REST
 
 Préfixe `/api`, jeton dans l'en-tête `Authorization: Bearer`. Champs JSON en français et en snake_case.
