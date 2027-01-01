@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import argparse
+import gc
+import time
 from datetime import datetime, timedelta, timezone
 
 import bcrypt
-from sqlalchemy import func, select
+from sqlalchemy import func, inspect, select, text
 
 from core.base import CHEMIN_BASE, Base, SessionLocal, engine
 from core.modeles import (
@@ -47,14 +49,27 @@ def _echeance(debut: datetime, heures: int) -> datetime:
     return debut + timedelta(hours=heures)
 
 
+def _supprimer_fichier(chemin) -> None:
+    # Sous Windows, SQLite lâche le fichier juste après la fin du processus MCP.
+    for essai in range(20):
+        try:
+            chemin.unlink()
+            return
+        except PermissionError:
+            if essai == 19:
+                raise
+            time.sleep(0.25)
+
+
 def _supprimer_fichiers_base() -> None:
     if CHEMIN_BASE is None:
         return
     engine.dispose()
+    gc.collect()
     for suffixe in ("", "-wal", "-shm"):
         chemin = CHEMIN_BASE.with_name(CHEMIN_BASE.name + suffixe) if suffixe else CHEMIN_BASE
         if chemin.exists():
-            chemin.unlink()
+            _supprimer_fichier(chemin)
 
 
 def _base_deja_peuplee(session) -> bool:
@@ -369,11 +384,20 @@ def _afficher_comptes(session) -> None:
         print(f"  {utilisateur.identifiant:12} {utilisateur.role.value:16} {utilisateur.nom}")
 
 
+def _assurer_colonne_actif() -> None:
+    colonnes = {colonne["name"] for colonne in inspect(engine).get_columns("utilisateurs")}
+    if "actif" in colonnes:
+        return
+    with engine.begin() as connexion:
+        connexion.execute(text("ALTER TABLE utilisateurs ADD COLUMN actif BOOLEAN DEFAULT 1 NOT NULL"))
+
+
 def initialiser(reset: bool = False) -> None:
     if reset:
         _supprimer_fichiers_base()
 
     Base.metadata.create_all(engine)
+    _assurer_colonne_actif()
 
     with SessionLocal() as session:
         if _base_deja_peuplee(session):
