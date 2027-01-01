@@ -103,6 +103,7 @@ class Utilisateur(Base):
     role: Mapped[Role] = mapped_column(_enum(Role))
     site_id: Mapped[str] = mapped_column(ForeignKey("sites.id"))
     teletravail: Mapped[bool] = mapped_column(Boolean, default=False)
+    actif: Mapped[bool] = mapped_column(Boolean, default=True)
     cree_le: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=maintenant_utc)
 
     site: Mapped[Site] = relationship(back_populates="utilisateurs")

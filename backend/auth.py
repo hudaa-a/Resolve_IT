@@ -52,6 +52,7 @@ def utilisateur_public(utilisateur: Utilisateur) -> dict:
         "role": utilisateur.role.value,
         "site": utilisateur.site.nom,
         "teletravail": utilisateur.teletravail,
+        "actif": utilisateur.actif is not False,
     }
 
 
@@ -77,6 +78,8 @@ def utilisateur_courant(
     )
     if utilisateur is None:
         raise ErreurMetier("ACCES_REFUSE", "Session invalide ou expirée.")
+    if utilisateur.actif is False:
+        raise ErreurMetier("ACCES_REFUSE", "Ce compte est désactivé.")
     return utilisateur
 
 
@@ -93,6 +96,8 @@ def login(demande: DemandeConnexion, session: Session = Depends(get_session)) ->
         utilisateur.mot_de_passe_hash.encode("utf-8"),
     ):
         raise ErreurMetier("ACCES_REFUSE", "Identifiant ou mot de passe incorrect.")
+    if utilisateur.actif is False:
+        raise ErreurMetier("ACCES_REFUSE", "Ce compte est désactivé.")
     return {"jeton": creer_jeton(utilisateur), "utilisateur": utilisateur_public(utilisateur)}
 
 

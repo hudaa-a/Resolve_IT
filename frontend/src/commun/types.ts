@@ -7,6 +7,40 @@ export type UtilisateurSession = {
   role: Role;
   site: string;
   teletravail: boolean;
+  actif?: boolean;
+};
+
+export type CompteAdmin = {
+  id: string;
+  identifiant: string;
+  nom: string;
+  role: Role;
+  site_id: string;
+  site: string | null;
+  teletravail: boolean;
+  actif: boolean;
+  cree_le: string | null;
+};
+
+export type LigneJournalAgent = {
+  id: number;
+  conversation_id: string;
+  utilisateur_id: string;
+  utilisateur: string | null;
+  nom_outil: string;
+  parametres: Record<string, unknown>;
+  resultat: string;
+  succes: boolean;
+  duree_ms: number;
+  confirmation_id: string | null;
+  cree_le: string | null;
+};
+
+export type StatistiquesTickets = {
+  total: number;
+  par_categorie: Record<string, number>;
+  par_priorite: Record<string, number>;
+  par_statut: Record<string, number>;
 };
 
 export type ReponseConnexion = {

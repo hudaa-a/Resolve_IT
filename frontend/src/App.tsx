@@ -24,7 +24,7 @@ const LIENS: Lien[] = [
   { to: "/incidents", label: "Incidents", roles: ["utilisateur", "technicien", "administrateur"] },
   { to: "/documents", label: "Documents", roles: ["technicien", "administrateur"] },
   { to: "/technicien", label: "Technicien", roles: ["technicien", "administrateur"] },
-  { to: "/administration", label: "Administration", roles: ["administrateur"] },
+  { to: "/administration", label: "Administration", roles: ["technicien", "administrateur"] },
 ];
 
 function lienActif({ isActive }: { isActive: boolean }) {
@@ -125,7 +125,13 @@ export default function App() {
             />
             <Route
               path="/administration"
-              element={role === "administrateur" ? <PageAdministration /> : <Navigate to="/" replace />}
+              element={
+                role === "technicien" || role === "administrateur" ? (
+                  <PageAdministration />
+                ) : (
+                  <Navigate to="/" replace />
+                )
+              }
             />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
