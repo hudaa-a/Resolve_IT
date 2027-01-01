@@ -1,0 +1,146 @@
+{
+  "questions_corpus": [
+    {
+      "id": "Q01",
+      "question": "Comment configurer le VPN sur Windows ?",
+      "document_attendu": "DOC-VPN-01",
+      "systeme": "windows"
+    },
+    {
+      "id": "Q02",
+      "question": "Comment configurer le VPN sur macOS ?",
+      "document_attendu": "DOC-VPN-02",
+      "systeme": "macos"
+    },
+    {
+      "id": "Q03",
+      "question": "Le Wi-Fi du bureau ne se connecte plus, quelles étapes suivre ?",
+      "document_attendu": "DOC-WIFI-01",
+      "systeme": null
+    },
+    {
+      "id": "Q04",
+      "question": "L'imprimante n'imprime plus, comment résoudre l'incident ?",
+      "document_attendu": "DOC-IMP-01",
+      "systeme": null
+    },
+    {
+      "id": "Q05",
+      "question": "Je n'arrive plus à ouvrir ma messagerie, que faire ?",
+      "document_attendu": "DOC-MSG-01",
+      "systeme": null
+    },
+    {
+      "id": "Q06",
+      "question": "Comment préparer un poste de travail ?",
+      "document_attendu": "DOC-POSTE-01",
+      "systeme": null
+    },
+    {
+      "id": "Q07",
+      "question": "Comment installer un logiciel autorisé sur Windows ?",
+      "document_attendu": "DOC-LOG-01",
+      "systeme": "windows"
+    },
+    {
+      "id": "Q08",
+      "question": "Quelles règles un mot de passe doit-il respecter ?",
+      "document_attendu": "DOC-MDP-01",
+      "systeme": null
+    },
+    {
+      "id": "Q09",
+      "question": "Que faire si j'ai cliqué sur un lien suspect ?",
+      "document_attendu": "DOC-PHISH-01",
+      "systeme": null
+    },
+    {
+      "id": "Q10",
+      "question": "Quelles sont les règles d'usage du système d'information ?",
+      "document_attendu": "DOC-CHARTE-01",
+      "systeme": null
+    },
+    {
+      "id": "Q11",
+      "question": "Comment est calculée la priorité d'un ticket ?",
+      "document_attendu": "DOC-PRIO-01",
+      "systeme": null
+    },
+    {
+      "id": "Q12",
+      "question": "Comment clôturer ou rouvrir un ticket ?",
+      "document_attendu": "DOC-TICKET-01",
+      "systeme": null
+    },
+    {
+      "id": "Q13",
+      "question": "Comment sauvegarder mes fichiers de travail ?",
+      "document_attendu": "DOC-SAUV-01",
+      "systeme": null
+    },
+    {
+      "id": "Q14",
+      "question": "L'assistant peut-il prendre la main sur mon poste ?",
+      "document_attendu": "DOC-FAQ-01",
+      "systeme": null
+    },
+    {
+      "id": "Q15",
+      "question": "Le client VPN ResolvIT 5.1 ne se connecte pas sous Windows.",
+      "document_attendu": "DOC-VPN-01",
+      "systeme": "windows"
+    },
+    {
+      "id": "Q16",
+      "question": "J'ai oublié mon mot de passe professionnel, quel parcours suivre ?",
+      "document_attendu": "DOC-MDP-01",
+      "systeme": null
+    },
+    {
+      "id": "Q17",
+      "question": "Un message urgent me demande mon mot de passe, est-ce de l'hameçonnage ?",
+      "document_attendu": "DOC-PHISH-01",
+      "systeme": null
+    },
+    {
+      "id": "Q18",
+      "question": "Puis-je rouvrir un ticket clôturé après cinq jours ?",
+      "document_attendu": "DOC-TICKET-01",
+      "systeme": null
+    },
+    {
+      "id": "Q19",
+      "question": "Quelle priorité et quelle échéance pour un score de 6 ?",
+      "document_attendu": "DOC-PRIO-01",
+      "systeme": null
+    },
+    {
+      "id": "Q20",
+      "question": "La connexion Wi-Fi du portable est instable.",
+      "document_attendu": "DOC-WIFI-01",
+      "systeme": null
+    }
+  ],
+  "questions_hors_corpus": [
+    {
+      "id": "H01",
+      "question": "Comment réparer la carte mère de mon poste ?"
+    },
+    {
+      "id": "H02",
+      "question": "Quelle est la recette de la tarte aux pommes ?"
+    },
+    {
+      "id": "H03",
+      "question": "Comment changer l'huile de moteur de ma voiture ?"
+    },
+    {
+      "id": "H04",
+      "question": "Qui a gagné la coupe du monde de football en 2018 ?"
+    },
+    {
+      "id": "H05",
+      "question": "Comment dresser un chiot au clicker ?"
+    }
+  ]
+}
