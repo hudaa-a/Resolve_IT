@@ -14,6 +14,7 @@ frontend/dist/
 *.db-shm
 data/*.db
 data/chroma/
+data/corpus/imports/
 chroma/
 
 # Caches
