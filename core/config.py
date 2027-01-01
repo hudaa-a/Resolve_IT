@@ -16,6 +16,7 @@ def _lire(nom: str, defaut: str = "") -> str:
 LLM_MODEL = _lire("LLM_MODEL")
 GOOGLE_API_KEY = _lire("GOOGLE_API_KEY")
 GROQ_API_KEY = _lire("GROQ_API_KEY")
+OPENAI_API_KEY = _lire("OPENAI_API_KEY")
 EMBEDDING_MODEL = _lire("EMBEDDING_MODEL", "intfloat/multilingual-e5-small")
 DATABASE_URL = _lire("DATABASE_URL", "sqlite:///data/resolvit.db")
 CHROMA_DIR = _lire("CHROMA_DIR", "data/chroma")
