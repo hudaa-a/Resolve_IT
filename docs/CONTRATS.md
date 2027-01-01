@@ -200,6 +200,8 @@ Préfixe `/api`, jeton dans l'en-tête `Authorization: Bearer`. Champs JSON en f
 
 `LLM_MODEL` (format `fournisseur:modele`, lu par `init_chat_model`), `GOOGLE_API_KEY`, `GROQ_API_KEY`, `OPENAI_API_KEY`, `EMBEDDING_MODEL` (défaut `intfloat/multilingual-e5-small`), `DATABASE_URL`, `CHROMA_DIR`, `JWT_SECRET`, `MCP_JWT_SECRET` (32 caractères minimum), `MCP_URL`, `VITE_API_URL`.
 
+Si `LLM_MODEL` commence par `openai:`, `init_chat_model` reçoit `use_responses_api=True`, car `gpt-6-luna` n'accepte les outils dans Chat Completions que sans raisonnement.
+
 ## 10. Corpus documentaire
 
 Chaque document est rédigé une fois, en Markdown, dans `data/corpus/sources/<document_id>.md`. `scripts/generer_corpus.py` produit ensuite les fichiers PDF, DOCX ou TXT et `data/corpus/manifest.json`. On ne modifie jamais ces fichiers générés à la main.
