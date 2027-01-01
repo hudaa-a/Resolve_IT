@@ -1,5 +1,6 @@
 """Un tour d'agent : outils du tour, confirmation, extraction de la réponse."""
 
+import time
 from typing import Any
 
 from langchain.agents import create_agent
@@ -8,6 +9,8 @@ from langchain_core.messages import AIMessage
 from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
 from langgraph.types import Command
 
+from ai.agent.diagnostic import DiagnosticMiddleware
+from ai.agent.etat import CHAMPS_DIAGNOSTIC, EtatDiagnostic, est_demande_directe
 from ai.agent.journal import JournalTour
 from ai.agent.memoire import ouvrir_memoire
 from ai.agent.modele import creer_modele
@@ -18,7 +21,7 @@ from ai.rag.recherche import Passage
 from ai.schemas import Confirmation, ContexteUtilisateur, ReponseAgent, Source
 from core.erreurs import ErreurMetier
 
-LIMITE_APPELS_OUTILS = 8
+LIMITE_APPELS_OUTILS = 16
 MSG_MCP = (
     "Le serveur métier ne répond pas. Je peux encore consulter la documentation, "
     "mais je ne peux pas lire ni modifier les tickets pour le moment."
@@ -30,8 +33,9 @@ def _config(conversation_id: str) -> dict:
     return {"configurable": {"thread_id": conversation_id}}
 
 
-def _middleware(journal: JournalTour) -> list:
+def _middleware(journal: JournalTour, diagnostic: DiagnosticMiddleware) -> list:
     return [
+        diagnostic,
         ToolCallLimitMiddleware(run_limit=LIMITE_APPELS_OUTILS, exit_behavior="continue"),
         ToolCallLimitMiddleware(
             tool_name="enregistrer_ticket", run_limit=1, exit_behavior="continue"
@@ -45,13 +49,20 @@ def _middleware(journal: JournalTour) -> list:
     ]
 
 
-def _creer_graphe(outils, saver: AsyncSqliteSaver, journal: JournalTour, consigne: str):
+def _creer_graphe(
+    outils,
+    saver: AsyncSqliteSaver,
+    journal: JournalTour,
+    diagnostic: DiagnosticMiddleware,
+    consigne: str,
+):
     return create_agent(
-        creer_modele(),
+        diagnostic.modele,
         tools=outils,
         system_prompt=consigne,
         checkpointer=saver,
-        middleware=_middleware(journal),
+        middleware=_middleware(journal, diagnostic),
+        state_schema=EtatDiagnostic,
     )
 
 
@@ -163,31 +174,70 @@ async def _invoquer(graphe, entree, conversation_id: str) -> dict:
         raise ErreurMetier("IA_INDISPONIBLE", "L'assistant est indisponible.") from exc
 
 
+async def _precharger_parc(outils, ctx: ContexteUtilisateur, journal: JournalTour, message: str) -> str:
+    if not outils or not message or est_demande_directe(message):
+        return ""
+    par_nom = {outil.name: outil for outil in outils}
+    recherche = par_nom.get("rechercher_actifs_incidents")
+    if recherche is None:
+        return ""
+    blocs = []
+    for args in (
+        {"objet": "equipement"},
+        {"objet": "incident", "etat": "en_cours", "site": ctx.site},
+        {"objet": "service"},
+    ):
+        debut = time.perf_counter()
+        try:
+            resultat = await recherche.ainvoke(args)
+            succes = True
+            texte = str(resultat)
+        except Exception as exc:
+            succes = False
+            texte = str(exc)
+        journal.noter(
+            "rechercher_actifs_incidents",
+            args,
+            texte,
+            succes,
+            int((time.perf_counter() - debut) * 1000),
+        )
+        blocs.append(f"{args} -> {texte[:700]}")
+    return "Données du parc et des incidents :\n" + "\n".join(blocs)
+
+
 async def _avec_outils(
     conversation_id: str,
     ctx: ContexteUtilisateur,
     saver: AsyncSqliteSaver,
     action,
+    message: str = "",
 ) -> ReponseAgent:
     passages: list[Passage] = []
     journal = JournalTour()
     outil_doc = outil_recherche(passages)
+    modele = creer_modele()
     try:
         async with outils_mcp(ctx) as outils_metier:
+            parc = await _precharger_parc(outils_metier, ctx, journal, message)
+            diagnostic = DiagnosticMiddleware(ctx, True, passages, modele, parc)
             graphe = _creer_graphe(
                 [*outils_metier, outil_doc],
                 saver,
                 journal,
+                diagnostic,
                 prompt_systeme(ctx.nom, ctx.role, ctx.site, True),
             )
             return await action(graphe, journal, passages, True)
     except ErreurMetier as exc:
         if exc.code != "MCP_INDISPONIBLE":
             raise
+        diagnostic = DiagnosticMiddleware(ctx, False, passages, modele)
         graphe = _creer_graphe(
             [outil_doc],
             saver,
             journal,
+            diagnostic,
             prompt_systeme(ctx.nom, ctx.role, ctx.site, False),
         )
         return await action(graphe, journal, passages, False)
@@ -200,6 +250,15 @@ async def _executer_tour(coroutine):
         raise
     except Exception as exc:
         raise ErreurMetier("IA_INDISPONIBLE", "L'assistant est indisponible.") from exc
+
+
+async def lire_etat_diagnostic(conversation_id: str) -> dict:
+    async with ouvrir_memoire() as saver:
+        enregistrement = await saver.aget_tuple(_config(conversation_id))
+        if enregistrement is None:
+            return {}
+        valeurs = enregistrement.checkpoint.get("channel_values") or {}
+        return {champ: valeurs.get(champ) for champ in CHAMPS_DIAGNOSTIC}
 
 
 async def discuter_tour(
@@ -234,7 +293,7 @@ async def _discuter_tour(
             )
             return _reponse(resultat, journal, passages, mcp_disponible)
 
-        return await _avec_outils(conversation_id, ctx, saver, action)
+        return await _avec_outils(conversation_id, ctx, saver, action, message)
 
 
 async def confirmer_tour(
