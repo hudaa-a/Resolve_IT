@@ -36,6 +36,19 @@ export type StatutDocument = "propose" | "actif" | "obsolete";
 
 export type Systeme = "windows" | "macos" | "linux" | "tous";
 
+export type TypeDocument = "procedure" | "guide" | "politique" | "reference" | "faq";
+
+export type DocumentCorpus = {
+  id: string;
+  titre: string;
+  type: TypeDocument | string;
+  categorie: string;
+  systeme: Systeme;
+  version: string;
+  statut: StatutDocument;
+  format: string;
+};
+
 export type ErreurApi = {
   code: string;
   message: string;
