@@ -1,15 +1,14 @@
-"""Point d'entrée de l'agent. Réponses factices tant que l'agent n'est pas branché."""
+"""Point d'entrée de l'agent. Les signatures restent celles du contrat."""
 
+from ai.agent import confirmer_tour, discuter_tour
 from ai.schemas import ContexteUtilisateur, ReponseAgent
 
 
 async def discuter(conversation_id: str, message: str, ctx: ContexteUtilisateur) -> ReponseAgent:
-    return ReponseAgent(message="Réponse factice : l'agent n'est pas encore branché.")
+    return await discuter_tour(conversation_id, message, ctx)
 
 
 async def confirmer(
     conversation_id: str, confirmation_id: str, accepte: bool, ctx: ContexteUtilisateur
 ) -> ReponseAgent:
-    if accepte:
-        return ReponseAgent(message="Confirmation factice : opération acceptée.")
-    return ReponseAgent(message="Confirmation factice : opération refusée.")
+    return await confirmer_tour(conversation_id, confirmation_id, accepte, ctx)

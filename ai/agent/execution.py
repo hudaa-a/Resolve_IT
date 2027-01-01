@@ -1,0 +1,281 @@
+"""Un tour d'agent : outils du tour, confirmation, extraction de la réponse."""
+
+from typing import Any
+
+from langchain.agents import create_agent
+from langchain.agents.middleware import HumanInTheLoopMiddleware, ToolCallLimitMiddleware
+from langchain_core.messages import AIMessage
+from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
+from langgraph.types import Command
+
+from ai.agent.journal import JournalTour
+from ai.agent.memoire import ouvrir_memoire
+from ai.agent.modele import creer_modele
+from ai.agent.outils import outil_recherche
+from ai.client_mcp import outils_mcp
+from ai.prompts import prompt_systeme
+from ai.rag.recherche import Passage
+from ai.schemas import Confirmation, ContexteUtilisateur, ReponseAgent, Source
+from core.erreurs import ErreurMetier
+
+LIMITE_APPELS_OUTILS = 8
+MSG_MCP = (
+    "Le serveur métier ne répond pas. Je peux encore consulter la documentation, "
+    "mais je ne peux pas lire ni modifier les tickets pour le moment."
+)
+MSG_CONFIRMATION = "Merci de confirmer cette opération avant que je l'enregistre."
+
+
+def _config(conversation_id: str) -> dict:
+    return {"configurable": {"thread_id": conversation_id}}
+
+
+def _middleware(journal: JournalTour) -> list:
+    return [
+        ToolCallLimitMiddleware(run_limit=LIMITE_APPELS_OUTILS, exit_behavior="continue"),
+        ToolCallLimitMiddleware(
+            tool_name="enregistrer_ticket", run_limit=1, exit_behavior="continue"
+        ),
+        HumanInTheLoopMiddleware(
+            interrupt_on={
+                "enregistrer_ticket": {"allowed_decisions": ["approve", "reject"]}
+            }
+        ),
+        journal,
+    ]
+
+
+def _creer_graphe(outils, saver: AsyncSqliteSaver, journal: JournalTour, consigne: str):
+    return create_agent(
+        creer_modele(),
+        tools=outils,
+        system_prompt=consigne,
+        checkpointer=saver,
+        middleware=_middleware(journal),
+    )
+
+
+def _texte_final(messages: list) -> str:
+    for message in reversed(messages):
+        if isinstance(message, AIMessage) and not message.tool_calls:
+            texte = str(message.text).strip()
+            if texte:
+                return texte
+    return ""
+
+
+def _sources(passages: list[Passage]) -> list[Source]:
+    vues: set[tuple[str, str | None]] = set()
+    sources: list[Source] = []
+    for passage in passages:
+        cle = (passage.document_id, passage.etape)
+        if cle in vues:
+            continue
+        vues.add(cle)
+        sources.append(
+            Source(
+                document_id=passage.document_id,
+                titre=passage.titre,
+                version=passage.version,
+                etape=passage.etape,
+                extrait=passage.extrait,
+            )
+        )
+    return sources
+
+
+def _resume_operation(operation: str, parametres: dict) -> str:
+    titre = parametres.get("titre")
+    numero = parametres.get("numero")
+    if operation == "creer":
+        cible = parametres.get("equipement_id") or parametres.get("service_id") or "la ressource indiquée"
+        libelle = f" « {titre} »" if titre else ""
+        return f"Créer le ticket{libelle} pour {cible}."
+    if operation == "completer":
+        return f"Compléter le ticket {numero}."
+    if operation == "cloturer":
+        return f"Clôturer le ticket {numero}."
+    if operation == "rouvrir":
+        return f"Rouvrir le ticket {numero}."
+    if operation == "signaler_incident":
+        return "Vous ajouter aux personnes touchées par l'incident en cours, sans créer de ticket."
+    if operation == "modifier_priorite":
+        return f"Modifier la priorité du ticket {numero}."
+    if operation == "reaffecter":
+        return f"Réaffecter le ticket {numero}."
+    return f"Exécuter l'opération « {operation} » sur un ticket."
+
+
+def _confirmation_depuis_interrupt(interrompu: Any) -> Confirmation:
+    valeur = interrompu.value if hasattr(interrompu, "value") else interrompu
+    demandes = valeur.get("action_requests") or []
+    demande = demandes[0] if demandes else {}
+    parametres = dict(demande.get("args") or {})
+    operation = str(parametres.get("operation") or demande.get("name") or "enregistrer_ticket")
+    return Confirmation(
+        id=str(interrompu.id),
+        operation=operation,
+        resume=_resume_operation(operation, parametres),
+        parametres=parametres,
+    )
+
+
+def _interrompus(resultat: dict) -> list:
+    return list(resultat.get("__interrupt__") or [])
+
+
+async def _confirmation_en_attente(graphe, conversation_id: str) -> Confirmation | None:
+    snapshot = await graphe.aget_state(_config(conversation_id))
+    if not snapshot.interrupts:
+        return None
+    return _confirmation_depuis_interrupt(snapshot.interrupts[0])
+
+
+def _reponse(
+    resultat: dict,
+    journal: JournalTour,
+    passages: list[Passage],
+    mcp_disponible: bool,
+) -> ReponseAgent:
+    interrompus = _interrompus(resultat)
+    confirmation = _confirmation_depuis_interrupt(interrompus[0]) if interrompus else None
+    message = _texte_final(resultat.get("messages") or [])
+    if confirmation and not message:
+        message = MSG_CONFIRMATION
+    if not mcp_disponible:
+        message = f"{MSG_MCP}\n\n{message}".strip() if message else MSG_MCP
+    if not message:
+        message = "Je n'ai pas pu produire de réponse."
+    return ReponseAgent(
+        message=message,
+        sources=_sources(passages),
+        outils=list(journal.appels),
+        confirmation=confirmation,
+    )
+
+
+async def _invoquer(graphe, entree, conversation_id: str) -> dict:
+    try:
+        return await graphe.ainvoke(entree, _config(conversation_id))
+    except ErreurMetier:
+        raise
+    except Exception as exc:
+        raise ErreurMetier("IA_INDISPONIBLE", "L'assistant est indisponible.") from exc
+
+
+async def _avec_outils(
+    conversation_id: str,
+    ctx: ContexteUtilisateur,
+    saver: AsyncSqliteSaver,
+    action,
+) -> ReponseAgent:
+    passages: list[Passage] = []
+    journal = JournalTour()
+    outil_doc = outil_recherche(passages)
+    try:
+        async with outils_mcp(ctx) as outils_metier:
+            graphe = _creer_graphe(
+                [*outils_metier, outil_doc],
+                saver,
+                journal,
+                prompt_systeme(ctx.nom, ctx.role, ctx.site, True),
+            )
+            return await action(graphe, journal, passages, True)
+    except ErreurMetier as exc:
+        if exc.code != "MCP_INDISPONIBLE":
+            raise
+        graphe = _creer_graphe(
+            [outil_doc],
+            saver,
+            journal,
+            prompt_systeme(ctx.nom, ctx.role, ctx.site, False),
+        )
+        return await action(graphe, journal, passages, False)
+
+
+async def _executer_tour(coroutine):
+    try:
+        return await coroutine
+    except ErreurMetier:
+        raise
+    except Exception as exc:
+        raise ErreurMetier("IA_INDISPONIBLE", "L'assistant est indisponible.") from exc
+
+
+async def discuter_tour(
+    conversation_id: str, message: str, ctx: ContexteUtilisateur
+) -> ReponseAgent:
+    return await _executer_tour(_discuter_tour(conversation_id, message, ctx))
+
+
+async def _discuter_tour(
+    conversation_id: str, message: str, ctx: ContexteUtilisateur
+) -> ReponseAgent:
+    async with ouvrir_memoire() as saver:
+
+        async def action(graphe, journal, passages, mcp_disponible):
+            if not mcp_disponible:
+                en_attente = await _confirmation_en_attente(graphe, conversation_id)
+                if en_attente:
+                    return ReponseAgent(message=MSG_MCP, confirmation=en_attente)
+            else:
+                en_attente = await _confirmation_en_attente(graphe, conversation_id)
+                if en_attente:
+                    # Un nouveau message vaut refus, puis il est traité normalement.
+                    await _invoquer(
+                        graphe,
+                        Command(resume={"decisions": [{"type": "reject"}]}),
+                        conversation_id,
+                    )
+                    journal.appels.clear()
+                    passages.clear()
+            resultat = await _invoquer(
+                graphe, {"messages": [("user", message)]}, conversation_id
+            )
+            return _reponse(resultat, journal, passages, mcp_disponible)
+
+        return await _avec_outils(conversation_id, ctx, saver, action)
+
+
+async def confirmer_tour(
+    conversation_id: str,
+    confirmation_id: str,
+    accepte: bool,
+    ctx: ContexteUtilisateur,
+) -> ReponseAgent:
+    return await _executer_tour(
+        _confirmer_tour(conversation_id, confirmation_id, accepte, ctx)
+    )
+
+
+async def _confirmer_tour(
+    conversation_id: str,
+    confirmation_id: str,
+    accepte: bool,
+    ctx: ContexteUtilisateur,
+) -> ReponseAgent:
+    async with ouvrir_memoire() as saver:
+
+        async def action(graphe, journal, passages, mcp_disponible):
+            en_attente = await _confirmation_en_attente(graphe, conversation_id)
+            if en_attente is None:
+                raise ErreurMetier(
+                    "DONNEES_INVALIDES",
+                    "Aucune confirmation n'est en attente pour cette conversation.",
+                )
+            if en_attente.id != confirmation_id:
+                raise ErreurMetier(
+                    "DONNEES_INVALIDES",
+                    "L'identifiant de confirmation ne correspond pas à l'opération en attente.",
+                )
+            if not mcp_disponible:
+                return ReponseAgent(message=MSG_MCP, confirmation=en_attente)
+            decision = "approve" if accepte else "reject"
+            resultat = await _invoquer(
+                graphe,
+                Command(resume={"decisions": [{"type": decision}]}),
+                conversation_id,
+            )
+            return _reponse(resultat, journal, passages, mcp_disponible)
+
+        return await _avec_outils(conversation_id, ctx, saver, action)
