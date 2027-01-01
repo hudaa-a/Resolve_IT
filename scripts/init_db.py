@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import argparse
+import gc
+import time
 from datetime import datetime, timedelta, timezone
 
 import bcrypt
@@ -47,14 +49,27 @@ def _echeance(debut: datetime, heures: int) -> datetime:
     return debut + timedelta(hours=heures)
 
 
+def _supprimer_fichier(chemin) -> None:
+    # Sous Windows, SQLite lâche le fichier juste après la fin du processus MCP.
+    for essai in range(20):
+        try:
+            chemin.unlink()
+            return
+        except PermissionError:
+            if essai == 19:
+                raise
+            time.sleep(0.25)
+
+
 def _supprimer_fichiers_base() -> None:
     if CHEMIN_BASE is None:
         return
     engine.dispose()
+    gc.collect()
     for suffixe in ("", "-wal", "-shm"):
         chemin = CHEMIN_BASE.with_name(CHEMIN_BASE.name + suffixe) if suffixe else CHEMIN_BASE
         if chemin.exists():
-            chemin.unlink()
+            _supprimer_fichier(chemin)
 
 
 def _base_deja_peuplee(session) -> bool:
