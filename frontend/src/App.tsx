@@ -7,6 +7,8 @@ import type { ReponseConnexion, Role, UtilisateurSession } from "./commun/types"
 import PageAdministration from "./pages/administration/PageAdministration";
 import PageAssistant from "./pages/assistant/PageAssistant";
 import PageDocuments from "./pages/documents/PageDocuments";
+import PageFicheEquipement from "./pages/parc/PageFicheEquipement";
+import PageIncidents from "./pages/parc/PageIncidents";
 import PageParc from "./pages/parc/PageParc";
 import PageTableauDeBord from "./pages/tableau_de_bord/PageTableauDeBord";
 import PageTechnicien from "./pages/technicien/PageTechnicien";
@@ -19,6 +21,7 @@ const LIENS: Lien[] = [
   { to: "/assistant", label: "Assistant", roles: ["utilisateur", "technicien", "administrateur"] },
   { to: "/tickets", label: "Tickets", roles: ["utilisateur", "technicien", "administrateur"] },
   { to: "/parc", label: "Parc", roles: ["utilisateur", "technicien", "administrateur"] },
+  { to: "/incidents", label: "Incidents", roles: ["utilisateur", "technicien", "administrateur"] },
   { to: "/documents", label: "Documents", roles: ["technicien", "administrateur"] },
   { to: "/technicien", label: "Technicien", roles: ["technicien", "administrateur"] },
   { to: "/administration", label: "Administration", roles: ["administrateur"] },
@@ -110,6 +113,8 @@ export default function App() {
             <Route path="/assistant" element={<PageAssistant />} />
             <Route path="/tickets" element={<PageTickets />} />
             <Route path="/parc" element={<PageParc />} />
+            <Route path="/parc/:id" element={<PageFicheEquipement />} />
+            <Route path="/incidents" element={<PageIncidents />} />
             <Route
               path="/documents"
               element={role === "utilisateur" ? <Navigate to="/" replace /> : <PageDocuments />}

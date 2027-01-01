@@ -55,6 +55,63 @@ export type ErreurApi = {
   details: Record<string, unknown>;
 };
 
+export type LogicielInstalle = {
+  id: string;
+  nom: string;
+  version: string;
+};
+
+export type Equipement = {
+  id: string;
+  nom: string;
+  type: string;
+  systeme: Systeme;
+  site_id: string;
+  site: string | null;
+  utilisateur_id: string | null;
+  utilisateur: string | null;
+  emplacement: string | null;
+  etat: EtatService;
+  logiciels?: LogicielInstalle[];
+};
+
+export type ServiceInfo = {
+  id: string;
+  nom: string;
+  critique: boolean;
+  etat: EtatService;
+};
+
+export type IncidentGlobal = {
+  id: string;
+  titre: string;
+  service_id: string;
+  service: string | null;
+  site_id: string;
+  site: string | null;
+  statut: StatutIncident;
+  debut: string | null;
+  fin: string | null;
+  personnes_touchees: number;
+  deja_signale: boolean;
+};
+
+export type TicketResume = {
+  numero: string;
+  titre: string;
+  priorite: Priorite;
+  statut: StatutTicket;
+  categorie: Categorie;
+  echeance: string | null;
+};
+
+export type TableauDeBord = {
+  equipements: Equipement[];
+  services: ServiceInfo[];
+  tickets_ouverts: TicketResume[];
+  incidents: IncidentGlobal[];
+};
+
 export type Source = {
   document_id: string;
   titre: string;
