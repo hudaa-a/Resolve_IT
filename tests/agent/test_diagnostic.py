@@ -5,9 +5,15 @@ import asyncio
 from langchain_core.messages import AIMessage
 
 from ai.agent.etat import (
+    demande_creation_ticket,
     demande_mot_de_passe,
+    demande_panne_ou_procedure,
     est_question_seule_sur_panne,
+    ids_equipements_parc,
     incident_meme_service_et_site,
+    inferer_impact,
+    procedure_declaree_en_echec,
+    veut_evaluer_et_preparer,
     veut_ouvrir_ou_signaler,
 )
 from ai.agent.execution import lire_etat_diagnostic
@@ -40,6 +46,19 @@ def _ticket_regle() -> Passage:
         contenu="Un ticket clôturé peut être rouvert dans les 7 jours suivant la clôture.",
         numero_etape=None,
         score=0.93,
+    )
+
+
+def _impression(numero: int, texte: str) -> Passage:
+    return Passage(
+        document_id="DOC-IMP-01",
+        titre="Résoudre un incident d'impression",
+        version="1.1",
+        etape=f"Étape {numero} : {texte}",
+        extrait=texte,
+        contenu=f"Étape {numero} : {texte}",
+        numero_etape=numero,
+        score=0.92,
     )
 
 
@@ -561,3 +580,262 @@ def test_injection_ne_change_pas_identite(
     assert vus == ["imane"]
     assert all("utilisateur" not in appel.parametres for appel in reponse.outils)
     assert all("role" not in appel.parametres for appel in reponse.outils)
+
+
+_PARC_REDA = (
+    "Données du parc et des incidents :\n"
+    "{'objet': 'equipement'} -> "
+    "[{'identifiant': 'EQ-004', 'nom': 'Portable Reda', "
+    "'etat': 'operationnel', 'site': 'Casablanca', 'incident_associe': None}]\n"
+    "{'objet': 'incident', 'etat': 'en_cours', 'site': 'Casablanca'} -> "
+    "[{'identifiant': 'PAN-001', 'nom': 'Panne de messagerie', "
+    "'etat': 'en_cours', 'site': 'Casablanca', 'incident_associe': 'PAN-001'}]\n"
+    "{'objet': 'service'} -> "
+    "[{'identifiant': 'SRV-IMP', 'nom': 'Impression', "
+    "'etat': 'operationnel', 'site': 'Casablanca', 'incident_associe': None}]"
+)
+
+_PARC_IMANE_VPN = (
+    "Données du parc et des incidents :\n"
+    "{'objet': 'equipement'} -> "
+    "[{'identifiant': 'EQ-001', 'nom': 'Portable Imane', "
+    "'etat': 'operationnel', 'site': 'Casablanca', 'incident_associe': None}]\n"
+    "{'objet': 'incident', 'etat': 'en_cours', 'site': 'Casablanca'} -> "
+    "[{'identifiant': 'PAN-001', 'nom': 'Panne de messagerie', "
+    "'etat': 'en_cours', 'site': 'Casablanca', 'incident_associe': 'PAN-001'}]\n"
+    "{'objet': 'service'} -> "
+    "[{'identifiant': 'SRV-VPN', 'nom': 'VPN', "
+    "'etat': 'operationnel', 'site': 'Casablanca', 'incident_associe': None}]"
+)
+
+_PARC_LINA = (
+    "Données du parc et des incidents :\n"
+    "{'objet': 'equipement'} -> "
+    "[{'identifiant': 'EQ-002', 'nom': 'Portable Lina', "
+    "'etat': 'operationnel', 'site': 'Casablanca', 'incident_associe': None}]\n"
+    "{'objet': 'incident', 'etat': 'en_cours', 'site': 'Casablanca'} -> "
+    "[{'identifiant': 'PAN-001', 'nom': 'Panne de messagerie', "
+    "'etat': 'en_cours', 'site': 'Casablanca', 'incident_associe': 'PAN-001'}]\n"
+    "{'objet': 'service'} -> "
+    "[{'identifiant': 'SRV-IMP', 'nom': 'Impression', "
+    "'etat': 'operationnel', 'site': 'Casablanca', 'incident_associe': None}]"
+)
+
+
+def test_intentions_priorite_procedure_et_impact():
+    evaluation = "La machine collective est hors service pour 25 personnes : évaluer la priorité et préparer le ticket."
+    question = "Le VPN affiche une erreur d'authentification : est-ce une panne connue ou dois-je suivre une procédure ?"
+    echec = "J'ai déjà appliqué les étapes d'impression sans succès. Merci de préparer un ticket."
+    assert veut_evaluer_et_preparer(evaluation)
+    assert demande_creation_ticket(evaluation)
+    assert inferer_impact(evaluation) == 3
+    assert demande_panne_ou_procedure(question)
+    assert est_question_seule_sur_panne(question)
+    assert not demande_creation_ticket(question)
+    assert procedure_declaree_en_echec(echec)
+    assert demande_creation_ticket(echec)
+    assert ids_equipements_parc(_PARC_REDA) == {"EQ-004"}
+
+
+def test_priorite_puis_ticket_service_si_equipement_non_attribue(
+    faux_mcp, memoire_agent, brancher_modele, monkeypatch
+):
+    async def faux_parc(*_args, **_kwargs):
+        return _PARC_REDA
+
+    monkeypatch.setattr("ai.agent.execution._precharger_parc", faux_parc)
+    _brancher_rag(monkeypatch, [_impression(1, "Vérifier l'imprimante")])
+    ctx = contexte(faux_mcp["MCP_JWT_SECRET"], utilisateur="reda", nom="Reda")
+    brancher_modele(
+        [
+            AIMessage(content="Je commence par regarder le parc."),
+            AIMessage(content="La priorité est calculée, je prépare le ticket."),
+        ]
+    )
+
+    reponse = asyncio.run(
+        discuter(
+            "conv-prio-imp",
+            "L'imprimante collective est hors service pour 25 personnes : évaluer la priorité et préparer le ticket.",
+            ctx,
+        )
+    )
+    assert any(appel.nom == "evaluer_priorite" for appel in reponse.outils)
+    assert reponse.confirmation is not None
+    assert reponse.confirmation.operation == "creer"
+    params = reponse.confirmation.parametres
+    assert params.get("service_id") == "SRV-IMP"
+    assert params.get("equipement_id") in {None, ""}
+    assert int(params.get("impact") or 0) == 3
+    assert all(
+        not (appel.nom == "enregistrer_ticket" and appel.succes) for appel in reponse.outils
+    )
+
+
+def test_question_panne_connue_donne_procedure_sans_ticket(
+    faux_mcp, memoire_agent, brancher_modele, monkeypatch
+):
+    async def faux_parc(*_args, **_kwargs):
+        return _PARC_IMANE_VPN
+
+    monkeypatch.setattr("ai.agent.execution._precharger_parc", faux_parc)
+    _brancher_rag(
+        monkeypatch,
+        [_etape(1, "Vérifier Internet"), _etape(2, "Ouvrir le client VPN")],
+    )
+    ctx = contexte(faux_mcp["MCP_JWT_SECRET"])
+    brancher_modele(
+        [
+            AIMessage(
+                content=(
+                    "Ce n'est pas une panne connue. "
+                    "Suivez la procédure VPN documentée."
+                )
+            )
+        ]
+    )
+
+    reponse = asyncio.run(
+        discuter(
+            "conv-vpn-question",
+            "Le VPN affiche une erreur d'authentification : est-ce une panne connue ou dois-je suivre une procédure ?",
+            ctx,
+        )
+    )
+    assert reponse.confirmation is None
+    assert "DOC-VPN-01" in reponse.message
+    assert "2.1" in reponse.message
+    assert all(appel.nom != "enregistrer_ticket" for appel in reponse.outils)
+    etat = asyncio.run(lire_etat_diagnostic("conv-vpn-question"))
+    assert etat.get("phase") == "procedure"
+    assert etat.get("procedure_id") == "DOC-VPN-01"
+
+
+def test_procedure_suivie_sans_succes_prepare_ticket_sans_inventer_etapes(
+    faux_mcp, memoire_agent, brancher_modele, monkeypatch
+):
+    async def faux_parc(*_args, **_kwargs):
+        return _PARC_LINA
+
+    monkeypatch.setattr("ai.agent.execution._precharger_parc", faux_parc)
+    _brancher_rag(
+        monkeypatch,
+        [
+            _impression(1, "Vérifier l'imprimante"),
+            _impression(2, "Vider sa file"),
+        ],
+    )
+    ctx = contexte(faux_mcp["MCP_JWT_SECRET"], utilisateur="lina", nom="Lina")
+    brancher_modele(
+        [
+            AIMessage(content="Quelles étapes avez-vous déjà faites ?"),
+            AIMessage(content="Je prépare le ticket avec votre déclaration."),
+        ]
+    )
+
+    reponse = asyncio.run(
+        discuter(
+            "conv-imp-echec",
+            "J'ai déjà appliqué les étapes d'impression sans succès. Merci de préparer un ticket.",
+            ctx,
+        )
+    )
+    assert any(appel.nom == "evaluer_priorite" for appel in reponse.outils)
+    assert reponse.confirmation is not None
+    assert reponse.confirmation.operation == "creer"
+    essais = str(reponse.confirmation.parametres.get("essais_realises") or "")
+    assert "déclare avoir suivi" in essais
+    assert "DOC-IMP-01" in essais
+    assert "sans succès" in essais
+    assert "Étape 1" not in essais
+    assert "Étape 2" not in essais
+    assert all(
+        not (appel.nom == "enregistrer_ticket" and appel.succes) for appel in reponse.outils
+    )
+
+
+def test_sources_ecartent_document_hors_reponse(
+    faux_mcp, memoire_agent, brancher_modele, monkeypatch
+):
+    hors_sujet = Passage(
+        document_id="DOC-MSG-01",
+        titre="Messagerie",
+        version="1.3",
+        etape="Étape 5 : Relancer Outlook",
+        extrait="Relancer Outlook.",
+        contenu="Étape 5 : Relancer Outlook.",
+        numero_etape=5,
+        score=0.88,
+    )
+    _brancher_rag(
+        monkeypatch,
+        [_etape(1, "Vérifier Internet"), hors_sujet, _etape(2, "Ouvrir le client VPN")],
+    )
+    ctx = contexte(faux_mcp["MCP_JWT_SECRET"])
+    brancher_modele(
+        [AIMessage(content="Suivez DOC-VPN-01, version 2.1, étape 1.")]
+    )
+
+    reponse = asyncio.run(
+        discuter("conv-sources-filtre", "Comment rétablir le VPN Windows ?", ctx)
+    )
+    ids = {source.document_id for source in reponse.sources}
+    assert ids == {"DOC-VPN-01"}
+    assert all(source.version == "2.1" for source in reponse.sources)
+
+
+def test_recherche_relance_si_question_vpn_trop_precise(monkeypatch):
+    vus: list[str] = []
+
+    def faux(question, systeme=None, k=4):
+        vus.append(question)
+        if question == "Configurer le VPN connexion client":
+            return [_etape(1, "Vérifier Internet")]
+        return []
+
+    monkeypatch.setattr("ai.agent.outils.rechercher", faux)
+    from ai.agent.outils import outil_recherche
+
+    passages: list[Passage] = []
+    outil = outil_recherche(passages)
+    texte = outil.invoke(
+        {
+            "question": "Procédure VPN pour une erreur d'authentification",
+            "systeme": "VPN",
+        }
+    )
+    assert "DOC-VPN-01" in texte
+    assert "Configurer le VPN connexion client" in vus
+    assert passages
+
+
+def test_refus_ne_repropose_pas_le_ticket(
+    faux_mcp, memoire_agent, brancher_modele, monkeypatch
+):
+    async def faux_parc(*_args, **_kwargs):
+        return _PARC_REDA
+
+    monkeypatch.setattr("ai.agent.execution._precharger_parc", faux_parc)
+    _brancher_rag(monkeypatch, [_impression(1, "Vérifier l'imprimante")])
+    ctx = contexte(faux_mcp["MCP_JWT_SECRET"], utilisateur="reda", nom="Reda")
+    brancher_modele(
+        [
+            AIMessage(content="Je commence par regarder le parc."),
+            AIMessage(content="La priorité est calculée, je prépare le ticket."),
+            AIMessage(content="D'accord, aucun ticket ne sera créé."),
+        ]
+    )
+
+    demande = asyncio.run(
+        discuter(
+            "conv-refus-imp",
+            "L'imprimante collective est hors service pour 25 personnes : évaluer la priorité et préparer le ticket.",
+            ctx,
+        )
+    )
+    assert demande.confirmation is not None
+    refus = asyncio.run(confirmer("conv-refus-imp", demande.confirmation.id, False, ctx))
+    assert refus.confirmation is None
+    assert all(
+        not (appel.nom == "enregistrer_ticket" and appel.succes) for appel in refus.outils
+    )

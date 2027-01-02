@@ -96,7 +96,7 @@ def _texte_tour_courant(messages: list) -> str:
     return ""
 
 
-def _sources(passages: list[Passage]) -> list[Source]:
+def _sources(passages: list[Passage], message: str = "") -> list[Source]:
     vues: set[tuple[str, str | None]] = set()
     sources: list[Source] = []
     for passage in passages:
@@ -113,7 +113,17 @@ def _sources(passages: list[Passage]) -> list[Source]:
                 extrait=passage.extrait,
             )
         )
-    return sources
+    if not sources:
+        return []
+    cites = {
+        source.document_id
+        for source in sources
+        if source.document_id and source.document_id in (message or "")
+    }
+    if cites:
+        return [source for source in sources if source.document_id in cites]
+    principal = sources[0].document_id
+    return [source for source in sources if source.document_id == principal]
 
 
 def _resume_operation(operation: str, parametres: dict) -> str:
@@ -183,7 +193,7 @@ def _reponse(
         message = "Je n'ai pas pu produire de réponse."
     return ReponseAgent(
         message=message,
-        sources=_sources(passages),
+        sources=_sources(passages, message),
         outils=list(journal.appels),
         confirmation=confirmation,
     )

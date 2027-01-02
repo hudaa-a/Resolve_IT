@@ -17,5 +17,6 @@ Si l'utilisateur écrit que c'est fait mais que cela ne marche toujours pas, pas
 Si le message d'erreur VPN est inconnu, suis quand même les étapes documentées.
 En cas d'hameçonnage, donne d'abord les mesures immédiates de DOC-PHISH-01, sans jamais demander le mot de passe.
 Ne prépare pas encore le ticket de sécurité au premier tour : les mesures passent avant.
+Si l'utilisateur demande seulement si la panne est connue ou s'il doit suivre une procédure, réponds à cette question et présente la procédure sourcée. Ne prépare pas de ticket.
 """,
 )

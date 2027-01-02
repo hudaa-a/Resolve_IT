@@ -3,6 +3,7 @@
 from langchain.tools import tool
 from langchain_core.tools import BaseTool
 
+from ai.agent.etat import question_rag
 from ai.rag.recherche import Passage, normaliser_systeme, rechercher
 
 PREFIXE_DONNEES = (
@@ -15,7 +16,12 @@ def outil_recherche(passages_tour: list[Passage]) -> BaseTool:
     @tool
     def rechercher_documentation(question: str, systeme: str | None = None) -> str:
         """Cherche une procédure ou un document de support. Renvoie référence, version et étape."""
-        passages = rechercher(question, systeme=normaliser_systeme(systeme), k=8)
+        systeme_ok = normaliser_systeme(systeme)
+        passages = rechercher(question, systeme=systeme_ok, k=8)
+        if not passages:
+            reecrite = question_rag(question)
+            if reecrite != question:
+                passages = rechercher(reecrite, systeme=systeme_ok, k=8)
         passages_tour.extend(passages)
         if not passages:
             return (

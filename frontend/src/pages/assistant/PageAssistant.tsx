@@ -38,36 +38,93 @@ function messageErreur(err: unknown): string {
   return "L'assistant est indisponible. Réessayez dans un instant.";
 }
 
+type GroupeSource = {
+  document_id: string;
+  titre: string;
+  version: string;
+  etapes: string[];
+  extraits: string[];
+};
+
+function grouperSources(sources: Source[]): GroupeSource[] {
+  const groupes: GroupeSource[] = [];
+  const index = new Map<string, GroupeSource>();
+  for (const source of sources) {
+    let groupe = index.get(source.document_id);
+    if (!groupe) {
+      groupe = {
+        document_id: source.document_id,
+        titre: source.titre,
+        version: source.version,
+        etapes: [],
+        extraits: [],
+      };
+      index.set(source.document_id, groupe);
+      groupes.push(groupe);
+    }
+    if (source.etape && !groupe.etapes.includes(source.etape)) {
+      groupe.etapes.push(source.etape);
+    }
+    if (source.extrait && !groupe.extraits.includes(source.extrait)) {
+      groupe.extraits.push(source.extrait);
+    }
+  }
+  return groupes;
+}
+
+function libelleEtapes(etapes: string[]): string {
+  if (etapes.length === 0) {
+    return "";
+  }
+  if (etapes.length === 1) {
+    return etapes[0];
+  }
+  return etapes.join(" · ");
+}
+
 function Sources({ sources }: { sources: Source[] }) {
-  const [ouverte, setOuverte] = useState<number | null>(null);
-  if (sources.length === 0) {
+  const [ouverte, setOuverte] = useState<string | null>(null);
+  const groupes = grouperSources(sources);
+  if (groupes.length === 0) {
     return null;
   }
+  const detail = groupes.find((groupe) => groupe.document_id === ouverte) ?? null;
   return (
     <div className="mt-4 flex flex-col gap-2">
       <div className="flex flex-wrap gap-2">
-        {sources.map((source, index) => (
-          <button
-            key={`${source.document_id}-${index}`}
-            type="button"
-            className="inline-flex items-center gap-2 rounded-full border border-bordure bg-surface-haute px-3 py-1 text-xs text-texte"
-            onClick={() => setOuverte(ouverte === index ? null : index)}
-          >
-            <FileText size={14} strokeWidth={1.5} />
-            {source.titre}
-          </button>
-        ))}
+        {groupes.map((groupe) => {
+          const etapes = libelleEtapes(groupe.etapes);
+          return (
+            <button
+              key={groupe.document_id}
+              type="button"
+              className="inline-flex items-center gap-2 rounded-full border border-bordure bg-surface-haute px-3 py-1 text-xs text-texte"
+              onClick={() =>
+                setOuverte(ouverte === groupe.document_id ? null : groupe.document_id)
+              }
+            >
+              <FileText size={14} strokeWidth={1.5} />
+              {groupe.document_id} · version {groupe.version}
+              {etapes ? ` · ${etapes}` : ""}
+            </button>
+          );
+        })}
       </div>
-      {ouverte !== null && sources[ouverte] ? (
+      {detail ? (
         <Carte className="p-3">
           <p className="text-sm text-texte">
-            {sources[ouverte].titre} · version {sources[ouverte].version}
+            {detail.document_id} · {detail.titre} · version {detail.version}
           </p>
-          <p className="mt-1 text-xs text-texte-sec">{sources[ouverte].document_id}</p>
-          {sources[ouverte].etape ? (
-            <p className="mt-1 text-xs text-texte-sec">{sources[ouverte].etape}</p>
-          ) : null}
-          <p className="mt-2 text-sm text-texte-sec">{sources[ouverte].extrait}</p>
+          {detail.etapes.map((etape) => (
+            <p key={etape} className="mt-1 text-xs text-texte-sec">
+              {etape}
+            </p>
+          ))}
+          {detail.extraits.map((extrait) => (
+            <p key={extrait} className="mt-2 text-sm text-texte-sec">
+              {extrait}
+            </p>
+          ))}
         </Carte>
       ) : null}
     </div>

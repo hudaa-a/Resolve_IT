@@ -165,7 +165,7 @@ Dans `.env.example`, chaque variable est commentée. Après la copie, ouvrez `.e
 
 | Variable | Rôle |
 | --- | --- |
-| `LLM_MODEL` | Modèle au format `fournisseur:modele`, par exemple `openai:gpt-6-luna` ou `google_genai:gemini-2.0-flash` |
+| `LLM_MODEL` | Modèle au format `fournisseur:modele`, par exemple `openai:gpt-6-luna` ou `google_genai:gemini-3.8-flash` |
 | `OPENAI_API_KEY` | Clé OpenAI, si `LLM_MODEL` commence par `openai:` |
 | `GOOGLE_API_KEY` | Clé Google, si `LLM_MODEL` commence par `google_genai:` |
 | `GROQ_API_KEY` | Clé Groq, si `LLM_MODEL` commence par `groq:` |
@@ -199,7 +199,7 @@ VITE_API_URL=http://127.0.0.1:8000
 
 Sans `JWT_SECRET` d’au moins 32 caractères, la connexion est refusée. Sans `MCP_JWT_SECRET` d’au moins 32 caractères, le serveur MCP ne démarre pas. Sans `LLM_MODEL` et la clé du fournisseur, l’assistant répond qu’il est indisponible.
 
-Ne versionnez jamais `.env`. Gemini demande d’installer `langchain-google-genai`. Groq demande aussi le paquet LangChain correspondant. Ces paquets ne sont pas dans `requirements.txt`. Le projet a été mesuré avec `openai:gpt-6-luna`.
+Ne versionnez jamais `.env`. Le paquet `langchain-google-genai` est dans `requirements.txt`. Groq demande le paquet LangChain correspondant, qui n’est pas dans `requirements.txt`. Le projet a été mesuré avec `openai:gpt-6-luna`. L’exemple Gemini `google_genai:gemini-3.8-flash` correspond au modèle Flash encore publié dans la documentation officielle.
 
 ### 4. Corpus, base et index vectoriel
 
