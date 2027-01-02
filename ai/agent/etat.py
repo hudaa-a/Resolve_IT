@@ -27,6 +27,7 @@ CHAMPS_DIAGNOSTIC = (
     "categorie",
     "priorite",
     "synthese",
+    "impact",
     "recherche_vide",
     "mesures_securite",
     "titre",
@@ -57,12 +58,43 @@ _TICKET_DIRECT = re.compile(
     r"^\s*(crée|cree|créer|creer|ouvre|ouvrir)\s+(un\s+)?ticket",
     re.IGNORECASE,
 )
+_DEMANDE_TICKET = re.compile(
+    r"(crée|cree|créer|creer|ouvre|ouvrir|prépare|prepare|préparer|preparer)"
+    r".{0,50}ticket"
+    r"|ticket.{0,40}(avec les étapes|avec les etapes)",
+    re.IGNORECASE | re.DOTALL,
+)
+_EVALUER_PRIORITE = re.compile(
+    r"(évalu|evalu).{0,40}priorit|priorit.{0,40}(ticket|prépare|prepare)",
+    re.IGNORECASE | re.DOTALL,
+)
+_PROCEDURE_ECHOUEE = re.compile(
+    r"("
+    r"(suivi|suivie|appliqué|appliquee|appliquée|fait).{0,50}"
+    r"(procédure|procedure|étapes|etapes)"
+    r".{0,50}(sans succès|sans succes|sans résultat|sans resultat|échec|echec)"
+    r"|"
+    r"(procédure|procedure|étapes|etapes).{0,40}"
+    r"(sans succès|sans succes|sans résultat|sans resultat)"
+    r")",
+    re.IGNORECASE | re.DOTALL,
+)
+_PANNE_OU_PROCEDURE = re.compile(
+    r"(panne connue|incident déjà|incident deja).{0,80}(procédure|procedure)"
+    r"|(procédure|procedure).{0,80}(panne connue|incident)"
+    r"|est-ce une panne"
+    r"|dois-je suivre une procédure"
+    r"|dois-je suivre une procedure",
+    re.IGNORECASE | re.DOTALL,
+)
+_PERSONNES = re.compile(r"(\d+)\s*personnes?", re.IGNORECASE)
+_EQ_ID = re.compile(r"\bEQ-\d+\b", re.IGNORECASE)
 _LECTURE_TICKET = re.compile(
     r"(où en est|ou en est|statut|montre[- ]moi).{0,20}INC-\d+",
     re.IGNORECASE,
 )
 _ERREUR = re.compile(
-    r"(erreur|error|échec|echec|failed|timeout)\s*[:\-]?\s*(.+)$",
+    r"(erreur|error|échec|echec|failed|timeout)\s*[:\-]?\s*([^:?\n]+)",
     re.IGNORECASE,
 )
 _ECHEANCE = re.compile(
@@ -130,6 +162,7 @@ class EtatDiagnostic(AgentState):
     categorie: NotRequired[str]
     priorite: NotRequired[str]
     synthese: NotRequired[dict[str, Any]]
+    impact: NotRequired[int]
     recherche_vide: NotRequired[bool]
     mesures_securite: NotRequired[str]
     titre: NotRequired[str]
@@ -168,6 +201,81 @@ def est_reouverture(message: str) -> bool:
 def est_demande_directe(message: str) -> bool:
     texte = message or ""
     return bool(_TICKET_DIRECT.search(texte) or _LECTURE_TICKET.search(texte))
+
+
+def demande_creation_ticket(message: str) -> bool:
+    """Vrai si l'utilisateur demande de créer ou de préparer un ticket."""
+    texte = (message or "").strip()
+    if not texte or est_question_seule_sur_panne(texte):
+        return False
+    return bool(_TICKET_DIRECT.search(texte) or _DEMANDE_TICKET.search(texte))
+
+
+def veut_evaluer_et_preparer(message: str) -> bool:
+    """Vrai si l'utilisateur demande d'évaluer la priorité et de préparer le ticket."""
+    texte = (message or "").strip()
+    if not texte:
+        return False
+    return bool(_EVALUER_PRIORITE.search(texte) and demande_creation_ticket(texte))
+
+
+def procedure_declaree_en_echec(message: str) -> bool:
+    """Vrai si l'utilisateur déclare avoir suivi une procédure sans succès."""
+    return bool(_PROCEDURE_ECHOUEE.search(message or ""))
+
+
+def demande_panne_ou_procedure(message: str) -> bool:
+    """Vrai si l'utilisateur demande si la panne est connue ou s'il faut une procédure."""
+    return bool(_PANNE_OU_PROCEDURE.search(message or ""))
+
+
+def inferer_impact(texte: str) -> int:
+    trouve = _PERSONNES.search(texte or "")
+    if not trouve:
+        return 1
+    nombre = int(trouve.group(1))
+    if nombre >= 20:
+        return 3
+    if nombre >= 2:
+        return 2
+    return 1
+
+
+def ids_equipements_parc(contexte: str) -> set[str]:
+    """Identifiants d'équipements déjà lus dans le préchargement du parc."""
+    if not contexte:
+        return set()
+    debut = contexte.lower().find("'objet': 'equipement'")
+    if debut < 0:
+        debut = contexte.lower().find('"objet": "equipement"')
+    if debut < 0:
+        return {trouve.group(0).upper() for trouve in _EQ_ID.finditer(contexte)}
+    suite = contexte[debut:]
+    fin = suite.lower().find("'objet': 'incident'")
+    if fin < 0:
+        fin = suite.lower().find('"objet": "incident"')
+    bloc = suite if fin < 0 else suite[:fin]
+    return {trouve.group(0).upper() for trouve in _EQ_ID.finditer(bloc)}
+
+
+def service_pour_categorie(categorie: str | None) -> str | None:
+    return {
+        "vpn": "SRV-VPN",
+        "reseau": "SRV-WIFI",
+        "messagerie": "SRV-MSG",
+        "imprimante": "SRV-IMP",
+        "compte": "SRV-CPT",
+        "securite": "SRV-CPT",
+        "logiciel": "SRV-LOG",
+    }.get(categorie or "")
+
+
+def essais_declares(procedure_id: str | None) -> str:
+    if procedure_id:
+        return (
+            f"L'utilisateur déclare avoir suivi {procedure_id} sans succès."
+        )
+    return "L'utilisateur déclare avoir suivi la procédure documentée sans succès."
 
 
 def est_question_seule_sur_panne(message: str) -> bool:
@@ -298,9 +406,25 @@ def _question_rag(question: str) -> str:
         return "Rétablir la connexion Wi-Fi"
     if "vpn" in brut:
         return "Configurer le VPN connexion client"
-    if any(m in brut for m in ("hameçonnage", "hameconnage", "phishing", "faux site", "page douteuse")):
+    if any(m in brut for m in ("imprimante", "impression", "imprimer")):
+        return "Résoudre un incident d'impression"
+    if any(
+        m in brut
+        for m in (
+            "hameçonnage",
+            "hameconnage",
+            "phishing",
+            "faux site",
+            "page douteuse",
+            "lien suspect",
+        )
+    ):
         return "mot de passe saisi sur une page douteuse hameçonnage"
     return question
+
+
+def question_rag(question: str) -> str:
+    return _question_rag(question)
 
 
 def _passages_reouverture(systeme: str | None) -> list[Passage]:
@@ -426,6 +550,34 @@ def appliquer_message(etat: dict[str, Any], message: str) -> dict[str, Any]:
     if systeme:
         maj["systeme"] = systeme
 
+    if "imprimante" in texte.lower() or "impression" in texte.lower():
+        maj["categorie"] = maj.get("categorie") or "imprimante"
+    elif "vpn" in texte.lower():
+        maj["categorie"] = maj.get("categorie") or "vpn"
+
+    if demande_panne_ou_procedure(texte) or (
+        est_question_seule_sur_panne(texte) and not procedure_declaree_en_echec(texte)
+    ):
+        # Une question sur une panne connue ou une procédure n'ouvre pas encore de ticket.
+        if maj.get("phase") == "ticket" and not maj.get("reouverture"):
+            maj["phase"] = "procedure"
+        elif maj.get("message_erreur") or maj.get("procedure_id"):
+            maj["phase"] = "procedure"
+
+    if veut_evaluer_et_preparer(texte):
+        maj["phase"] = "ticket"
+        maj["symptomes"] = maj.get("symptomes") or texte
+        maj["impact"] = inferer_impact(texte)
+
+    if procedure_declaree_en_echec(texte):
+        essais = list(maj.get("essais") or [])
+        declaration = essais_declares(maj.get("procedure_id"))
+        if declaration not in essais:
+            essais.append(declaration)
+        maj["essais"] = essais
+        if demande_creation_ticket(texte):
+            maj["phase"] = "ticket"
+
     if est_echec_etape(texte) and maj.get("procedure_id"):
         courante = int(maj.get("etape_courante") or 1)
         essais = list(maj.get("essais") or [])
@@ -456,7 +608,7 @@ def appliquer_passages(etat: dict[str, Any], passages: list[Passage]) -> dict[st
             return maj
         if maj.get("phase") in {"procedure", "questionnement"} and maj.get("symptomes"):
             maj["recherche_vide"] = True
-            if maj.get("message_erreur") or maj.get("categorie") == "securite":
+            if maj.get("categorie") == "securite":
                 maj["phase"] = "ticket"
         return maj
 
@@ -477,6 +629,14 @@ def appliquer_passages(etat: dict[str, Any], passages: list[Passage]) -> dict[st
         maj.setdefault("etape_courante", etapes[0]["numero"])
         if maj.get("phase") not in {"ticket", "questionnement"}:
             maj["phase"] = "procedure"
+        essais = list(maj.get("essais") or [])
+        declaration = essais_declares(principal.document_id)
+        essais = [
+            declaration if "déclare avoir suivi" in item and "sans succès" in item else item
+            for item in essais
+        ]
+        if essais:
+            maj["essais"] = essais
     else:
         mesures = " ".join(p.extrait for p in passages if p.document_id == principal.document_id)
         if maj.get("categorie") == "securite":
