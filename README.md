@@ -16,6 +16,7 @@ Les données de démonstration couvrent trois sites : Casablanca, Rabat et Marra
 - Connexion par identifiant et mot de passe, avec trois rôles : utilisateur, technicien, administrateur.
 - Tableau de bord : équipements, services, tickets ouverts et incidents en cours.
 - Assistant conversationnel : diagnostic, citation des sources (référence, version, étape), confirmation avant toute écriture.
+- Historique des conversations dans la barre latérale.
 - Recherche documentaire (RAG) dans un corpus de procédures, guides, politiques et FAQ. Les documents obsolètes ne sont pas renvoyés.
 - Tickets : création, suivi, commentaires, clôture et réouverture dans un délai de 7 jours.
 - Calcul de priorité P1 à P4 à partir de l’impact, de l’urgence et de la criticité du service.
@@ -36,7 +37,7 @@ Les données de démonstration couvrent trois sites : Casablanca, Rabat et Marra
 | Agent | LangChain 1.7, LangGraph, mémoire SQLite (`data/agent.db`) |
 | MCP | FastMCP 4, transport Streamable HTTP |
 | RAG | ChromaDB, sentence-transformers, embeddings `intfloat/multilingual-e5-small` |
-| Interface | React 19, Vite, Tailwind CSS, React Router |
+| Interface | React 19, Vite, Tailwind CSS, React Router, lucide-react, police Inter |
 | Documents | PDF, DOCX, TXT, générés depuis Markdown |
 
 Aucun service payant n’est obligatoire. Docker n’est pas requis.
@@ -164,9 +165,9 @@ Dans `.env.example`, chaque variable est commentée. Après la copie, ouvrez `.e
 
 | Variable | Rôle |
 | --- | --- |
-| `LLM_MODEL` | Modèle au format `fournisseur:modele`, par exemple `openai:gpt-6-luna` |
+| `LLM_MODEL` | Modèle au format `fournisseur:modele`, par exemple `openai:gpt-6-luna` ou `google_genai:gemini-2.0-flash` |
 | `OPENAI_API_KEY` | Clé OpenAI, si `LLM_MODEL` commence par `openai:` |
-| `GOOGLE_API_KEY` | Clé Google, si `LLM_MODEL` commence par `google:` |
+| `GOOGLE_API_KEY` | Clé Google, si `LLM_MODEL` commence par `google_genai:` |
 | `GROQ_API_KEY` | Clé Groq, si `LLM_MODEL` commence par `groq:` |
 | `EMBEDDING_MODEL` | Défaut : `intfloat/multilingual-e5-small` |
 | `DATABASE_URL` | Défaut : `sqlite:///data/resolvit.db` |
@@ -198,21 +199,20 @@ VITE_API_URL=http://127.0.0.1:8000
 
 Sans `JWT_SECRET` d’au moins 32 caractères, la connexion est refusée. Sans `MCP_JWT_SECRET` d’au moins 32 caractères, le serveur MCP ne démarre pas. Sans `LLM_MODEL` et la clé du fournisseur, l’assistant répond qu’il est indisponible.
 
-Ne versionnez jamais `.env`. Les fournisseurs Google et Groq demandent aussi le paquet LangChain correspondant, qui n’est pas dans `requirements.txt`. Le projet a été mesuré avec `openai:gpt-6-luna`.
+Ne versionnez jamais `.env`. Gemini demande d’installer `langchain-google-genai`. Groq demande aussi le paquet LangChain correspondant. Ces paquets ne sont pas dans `requirements.txt`. Le projet a été mesuré avec `openai:gpt-6-luna`.
 
 ### 4. Corpus, base et index vectoriel
 
-Générez les PDF, DOCX et TXT à partir des sources Markdown, puis créez la base de démonstration et l’index Chroma.
+Les PDF, DOCX et TXT du corpus sont déjà dans le dépôt. Créez la base de démonstration et l’index Chroma.
 
 ```bash
-python -m scripts.generer_corpus
 python -m scripts.init_db
 python -m scripts.init_index
 ```
 
-- `generer_corpus` écrit `data/corpus/` et `data/corpus/manifest.json`.
 - `init_db` crée `data/resolvit.db` et les comptes de démonstration. Relancer la commande ne modifie pas une base déjà peuplée. Pour repartir de zéro : `python -m scripts.init_db --reset`.
 - `init_index` indexe les documents actifs dans `data/chroma`. Le document obsolète `DOC-VPN-00` est retiré de l’index. Le premier lancement télécharge le modèle d’embeddings.
+- `python -m scripts.generer_corpus` sert seulement après une modification des sources Markdown. Il écrit `data/corpus/` et `data/corpus/manifest.json`.
 
 ### 5. Interface
 
@@ -308,7 +308,13 @@ cd frontend
 npm run build
 ```
 
+## Évaluation
+
+- [`docs/evaluation_rag.md`](docs/evaluation_rag.md) : mesure du RAG.
+- [`docs/evaluation_agent.md`](docs/evaluation_agent.md) : mesure de l’agent.
+- [`docs/cas_de_test.md`](docs/cas_de_test.md) : cas de test, résultats observés.
+
 ## Livrables
 
-- Rapport PDF : aucun fichier ni lien n’est présent dans le dépôt.
-- Vidéo de démonstration : aucun fichier ni lien n’est présent dans le dépôt.
+- Rapport PDF : à ajouter
+- Vidéo : à ajouter
