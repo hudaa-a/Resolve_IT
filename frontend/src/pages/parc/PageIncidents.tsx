@@ -141,7 +141,7 @@ export default function PageIncidents() {
       <EntetePage titre="Incidents" description="Suivez les pannes de service et les personnes touchées." />
       {erreur ? <MessageErreur message={erreur} /> : null}
 
-      <form className="grid gap-3 md:grid-cols-4 md:items-end" onSubmit={filtrer}>
+      <form className="carte barre-filtres grid gap-3 md:grid-cols-4 md:items-end" onSubmit={filtrer}>
         <Selecteur label="Service" value={service} onChange={(event) => setService(event.target.value)}>
           <option value="">Tous</option>
           {services.map((item) => (

@@ -254,16 +254,15 @@ export default function PageAdministration() {
             </form>
           </Carte>
 
-          <label className="relative block max-w-md">
-            <span className="sr-only">Recherche</span>
-            <Search size={18} strokeWidth={1.5} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-texte-sec" />
-            <input
-              className="champ champ-avec-icone"
+          <div className="carte barre-filtres max-w-md">
+            <Champ
+              label="Recherche"
+              icone={<Search size={18} strokeWidth={1.5} />}
               value={recherche}
               onChange={(event) => setRecherche(event.target.value)}
               placeholder="Identifiant ou nom"
             />
-          </label>
+          </div>
 
           <Tableau
             colonnes={[
@@ -312,16 +311,15 @@ export default function PageAdministration() {
 
       {admin && onglet === "journal" ? (
         <div className="flex flex-col gap-4">
-          <label className="relative block max-w-md">
-            <span className="sr-only">Recherche</span>
-            <Search size={18} strokeWidth={1.5} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-texte-sec" />
-            <input
-              className="champ champ-avec-icone"
+          <div className="carte barre-filtres max-w-md">
+            <Champ
+              label="Recherche"
+              icone={<Search size={18} strokeWidth={1.5} />}
               value={recherche}
               onChange={(event) => setRecherche(event.target.value)}
               placeholder="Utilisateur ou outil"
             />
-          </label>
+          </div>
           <Tableau
             colonnes={[
               { cle: "date", titre: "Date", rendu: (ligne: LigneJournalAgent) => formaterDate(ligne.cree_le) },

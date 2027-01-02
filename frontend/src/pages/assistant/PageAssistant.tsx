@@ -3,6 +3,8 @@ import { Link } from "react-router-dom";
 import {
   ArrowUp,
   CheckCircle2,
+  ChevronDown,
+  ChevronRight,
   FileText,
   Printer,
   Shield,
@@ -12,7 +14,6 @@ import {
 } from "lucide-react";
 import { api, ErreurRequete } from "../../commun/api";
 import ArcLumineux from "../../commun/ArcLumineux";
-import Avatar from "../../commun/Avatar";
 import Bouton from "../../commun/Bouton";
 import Carte from "../../commun/Carte";
 import Chargement from "../../commun/Chargement";
@@ -73,30 +74,61 @@ function Sources({ sources }: { sources: Source[] }) {
   );
 }
 
+function SymboleResolvIT() {
+  return (
+    <svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true" className="shrink-0">
+      <rect width="28" height="28" rx="8" className="fill-surface-haute" />
+      <path
+        d="M8 18.5c2.2-5 4.2-7.5 6-7.5s3.8 2.5 6 7.5"
+        fill="none"
+        className="stroke-accent"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+      />
+      <circle cx="14" cy="10" r="1.6" className="fill-accent" />
+    </svg>
+  );
+}
+
 function Outils({ outils }: { outils: AppelOutil[] }) {
+  const [ouvert, setOuvert] = useState(false);
   if (outils.length === 0) {
     return null;
   }
   return (
-    <details className="mt-3 text-xs text-texte-sec">
-      <summary className="cursor-pointer">Outils appelés ({outils.length})</summary>
-      <ul className="mt-2 space-y-2">
-        {outils.map((outil, index) => (
-          <li key={`${outil.nom}-${index}`} className="flex flex-col gap-1">
-            <p className="flex items-center gap-2 text-texte">
-              {outil.succes ? (
-                <CheckCircle2 size={14} strokeWidth={1.5} className="text-succes" />
-              ) : (
-                <XCircle size={14} strokeWidth={1.5} className="text-danger" />
-              )}
-              {outil.nom} · {outil.duree_ms} ms
-            </p>
-            <p>Paramètres : {JSON.stringify(outil.parametres)}</p>
-            <p>Résultat : {outil.resultat}</p>
-          </li>
-        ))}
-      </ul>
-    </details>
+    <div className="mt-3 text-xs text-texte-sec">
+      <button
+        type="button"
+        className="inline-flex items-center gap-1 text-texte-sec"
+        aria-expanded={ouvert}
+        onClick={() => setOuvert((valeur) => !valeur)}
+      >
+        {ouvert ? (
+          <ChevronDown size={14} strokeWidth={1.5} />
+        ) : (
+          <ChevronRight size={14} strokeWidth={1.5} />
+        )}
+        Outils appelés ({outils.length})
+      </button>
+      {ouvert ? (
+        <ul className="mt-2 space-y-2">
+          {outils.map((outil, index) => (
+            <li key={`${outil.nom}-${index}`} className="flex flex-col gap-1">
+              <p className="flex items-center gap-2 text-texte">
+                {outil.succes ? (
+                  <CheckCircle2 size={14} strokeWidth={1.5} className="text-succes" />
+                ) : (
+                  <XCircle size={14} strokeWidth={1.5} className="text-danger" />
+                )}
+                {outil.nom} · {outil.duree_ms} ms
+              </p>
+              <p>Paramètres : {JSON.stringify(outil.parametres)}</p>
+              <p>Résultat : {outil.resultat}</p>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </div>
   );
 }
 
@@ -209,7 +241,7 @@ export default function PageAssistant({ utilisateur }: Props) {
   const vide = messages.length === 0 && !messageLocal;
 
   return (
-    <section className="relative flex min-h-0 flex-1 flex-col">
+    <section className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
       {erreur ? (
         <div className="px-4 pt-3">
           <MessageErreur message={erreur} />
@@ -266,16 +298,16 @@ export default function PageAssistant({ utilisateur }: Props) {
               }
               return (
                 <article key={message.id} className="flex gap-3">
-                  <Avatar nom="ResolvIT" taille="sm" />
+                  <SymboleResolvIT />
                   <div className="min-w-0 flex-1">
                     <MarkdownSur texte={message.contenu} />
                     <Sources sources={message.sources} />
                     <Outils outils={message.outils} />
                     {message.ticket_numero ? (
                       <Carte className="mt-3 p-3">
-                        <p className="text-sm text-texte">Ticket créé</p>
-                        <Link to="/tickets" className="text-accent">
-                          {message.ticket_numero}
+                        <p className="text-sm text-texte">Ticket {message.ticket_numero}</p>
+                        <Link to="/tickets" className="mt-1 inline-block text-sm text-accent">
+                          Voir le ticket
                         </Link>
                       </Carte>
                     ) : null}
@@ -294,7 +326,7 @@ export default function PageAssistant({ utilisateur }: Props) {
 
             {envoi ? (
               <div className="flex items-center gap-3">
-                <Avatar nom="ResolvIT" taille="sm" />
+                <SymboleResolvIT />
                 <div className="points-attente" aria-label="L'assistant prépare une réponse">
                   <span />
                   <span />
@@ -332,7 +364,7 @@ export default function PageAssistant({ utilisateur }: Props) {
         )}
       </div>
 
-      <form className="px-4 py-3" onSubmit={envoyer}>
+      <form className="shrink-0 px-4 py-3" onSubmit={envoyer}>
         <div className="mx-auto flex w-full max-w-[760px] items-end gap-2 rounded-[28px] border border-bordure bg-surface px-3 py-2">
           <textarea
             ref={zoneRef}

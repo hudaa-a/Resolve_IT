@@ -80,8 +80,8 @@ export default function BarreLaterale({
 
   function contenu(replieLocal: boolean, mobile: boolean) {
     return (
-      <div className="flex h-full flex-col p-3">
-        <div className="flex items-center justify-between gap-2">
+      <div className="flex h-full min-h-0 flex-col overflow-hidden p-3">
+        <div className="flex shrink-0 items-center justify-between gap-2">
           <Marque replie={replieLocal} />
           {mobile ? (
             <BoutonIcone label="Fermer le menu" onClick={() => onMobile(false)}>
@@ -100,7 +100,7 @@ export default function BarreLaterale({
           )}
         </div>
 
-        <nav className="mt-4 flex flex-col gap-1">
+        <nav className="mt-4 flex shrink-0 flex-col gap-1">
           {liens.map((lien) => {
             const Icone = ICONES[lien.to] ?? LayoutDashboard;
             return (
@@ -144,7 +144,7 @@ export default function BarreLaterale({
           <div className="flex-1" />
         )}
 
-        <div className={`mt-3 flex items-center gap-2 border-t border-bordure pt-3 ${replieLocal ? "flex-col" : ""}`}>
+        <div className={`mt-3 flex shrink-0 items-center gap-2 border-t border-bordure pt-3 ${replieLocal ? "flex-col" : ""}`}>
           <Avatar nom={utilisateur.nom} />
           {replieLocal ? null : (
             <div className="min-w-0 flex-1">
@@ -164,19 +164,19 @@ export default function BarreLaterale({
 
   return (
     <>
-      <div className="flex items-center justify-between border-b border-bordure px-4 py-3 lg:hidden">
+      <div className="flex shrink-0 items-center justify-between border-b border-bordure px-4 py-3 lg:hidden">
         <Marque replie={false} />
         <BoutonIcone label="Ouvrir le menu" onClick={() => onMobile(true)}>
           <Menu size={18} strokeWidth={1.5} />
         </BoutonIcone>
       </div>
 
-      <aside className={`fixed inset-y-0 left-0 z-30 hidden border-r border-bordure bg-surface lg:block ${largeur}`}>
+      <aside className={`fixed inset-y-0 left-0 z-30 hidden h-dvh overflow-hidden border-r border-bordure bg-surface lg:block ${largeur}`}>
         {contenu(replie, false)}
       </aside>
 
       {replie && assistant && panneauHistorique ? (
-        <div className="fixed inset-y-0 left-[72px] z-40 hidden w-[264px] border-r border-bordure bg-surface p-3 lg:flex lg:flex-col">
+        <div className="fixed inset-y-0 left-[72px] z-40 hidden h-dvh w-[264px] overflow-hidden border-r border-bordure bg-surface p-3 lg:flex lg:flex-col">
           <ListeConversations onChoisir={() => setPanneauHistorique(false)} />
         </div>
       ) : null}
@@ -189,7 +189,7 @@ export default function BarreLaterale({
             aria-label="Fermer le menu"
             onClick={() => onMobile(false)}
           />
-          <aside className="relative h-full w-[264px] border-r border-bordure bg-surface">
+          <aside className="relative h-dvh w-[264px] overflow-hidden border-r border-bordure bg-surface">
             {contenu(false, true)}
           </aside>
         </div>

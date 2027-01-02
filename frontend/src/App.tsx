@@ -86,7 +86,7 @@ export default function App() {
 
   return (
     <ConversationsProvider>
-      <div className={`relative overflow-x-hidden ${assistant ? "flex h-dvh flex-col" : "min-h-screen"}`}>
+      <div className="relative flex h-dvh flex-col overflow-hidden">
         <Halo intensite="discret" />
         <BarreLaterale
           utilisateur={utilisateur}
@@ -98,8 +98,8 @@ export default function App() {
           onDeconnecter={deconnecter}
         />
         <main
-          className={`relative z-10 min-w-0 ${marge} ${
-            assistant ? "flex min-h-0 flex-1 flex-col" : "px-4 py-6 lg:px-8"
+          className={`relative z-10 min-h-0 min-w-0 flex-1 ${marge} ${
+            assistant ? "flex flex-col" : "overflow-y-auto px-4 py-6 lg:px-8"
           }`}
         >
           <div className={assistant ? "flex min-h-0 flex-1 flex-col" : "mx-auto w-full max-w-[1200px]"}>

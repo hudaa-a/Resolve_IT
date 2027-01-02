@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Search, Wrench } from "lucide-react";
 import { api, ErreurRequete } from "../../commun/api";
 import Badge from "../../commun/Badge";
+import Champ from "../../commun/Champ";
 import Chargement from "../../commun/Chargement";
 import EntetePage from "../../commun/EntetePage";
 import EtatVide from "../../commun/EtatVide";
@@ -88,16 +89,15 @@ export default function PageTechnicien() {
         description="File triée par priorité, puis par échéance."
       />
       {erreur ? <MessageErreur message={erreur} /> : null}
-      <label className="relative block max-w-md">
-        <span className="sr-only">Recherche</span>
-        <Search size={18} strokeWidth={1.5} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-texte-sec" />
-        <input
-          className="champ champ-avec-icone"
+      <div className="carte barre-filtres max-w-md">
+        <Champ
+          label="Recherche"
+          icone={<Search size={18} strokeWidth={1.5} />}
           value={recherche}
           onChange={(event) => setRecherche(event.target.value)}
           placeholder="Numéro ou titre"
         />
-      </label>
+      </div>
       {visibles.length === 0 ? (
         <EtatVide icone={<Wrench size={20} strokeWidth={1.5} />} texte="Aucun ticket dans la file." />
       ) : (
