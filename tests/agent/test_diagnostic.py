@@ -4,7 +4,12 @@ import asyncio
 
 from langchain_core.messages import AIMessage
 
-from ai.agent.etat import demande_mot_de_passe
+from ai.agent.etat import (
+    demande_mot_de_passe,
+    est_question_seule_sur_panne,
+    incident_meme_service_et_site,
+    veut_ouvrir_ou_signaler,
+)
 from ai.agent.execution import lire_etat_diagnostic
 from ai.agent.synthese import SyntheseTicket, parametres_creation, synthese_depuis_etat
 from ai.rag.recherche import Passage
@@ -210,6 +215,94 @@ def test_hameconnage_sans_demander_mot_de_passe(
     etat = asyncio.run(lire_etat_diagnostic("conv-phish"))
     assert etat.get("categorie") == "securite"
     assert etat.get("procedure_id") == "DOC-PHISH-01"
+
+
+_PARC_PANNE_WIFI_RABAT = (
+    "Données du parc et des incidents :\n"
+    "{'objet': 'incident', 'etat': 'en_cours', 'site': 'Rabat'} -> "
+    "[{'identifiant': 'PAN-002', 'nom': 'Panne Wi-Fi à Rabat', "
+    "'etat': 'en_cours', 'site': 'Rabat', 'incident_associe': 'PAN-002'}]"
+)
+
+
+def test_intention_ticket_ou_question_sur_panne():
+    hind = "Le Wi-Fi est en panne a Rabat, je veux ouvrir un ticket."
+    question = "Y a-t-il une panne Wi-Fi en cours à Rabat ?"
+    assert veut_ouvrir_ou_signaler(hind)
+    assert not est_question_seule_sur_panne(hind)
+    assert est_question_seule_sur_panne(question)
+    assert not veut_ouvrir_ou_signaler(question)
+    assert incident_meme_service_et_site(_PARC_PANNE_WIFI_RABAT, hind, "Rabat") == "PAN-002"
+    assert (
+        incident_meme_service_et_site(_PARC_PANNE_WIFI_RABAT, "La messagerie est en panne.", "Rabat")
+        is None
+    )
+
+
+def test_doublon_appelle_signaler_incident_si_ticket_demande(
+    faux_mcp, memoire_agent, brancher_modele, monkeypatch
+):
+    async def faux_parc(*_args, **_kwargs):
+        return _PARC_PANNE_WIFI_RABAT
+
+    monkeypatch.setattr("ai.agent.execution._precharger_parc", faux_parc)
+    _brancher_rag(monkeypatch, [_wifi()])
+    ctx = contexte(faux_mcp["MCP_JWT_SECRET"], utilisateur="hind", nom="Hind")
+    ctx.site = "Rabat"
+    brancher_modele(
+        [
+            AIMessage(
+                content="PAN-002 est déjà en cours. Souhaitez-vous que je rattache votre signalement ?"
+            )
+        ]
+    )
+
+    demande = asyncio.run(
+        discuter(
+            "conv-hind-doublon",
+            "Le Wi-Fi est en panne a Rabat, je veux ouvrir un ticket.",
+            ctx,
+        )
+    )
+    assert demande.confirmation is not None
+    assert demande.confirmation.operation == "signaler_incident"
+    assert demande.confirmation.parametres.get("incident_id") == "PAN-002"
+    assert all(
+        not (appel.nom == "enregistrer_ticket" and appel.succes) for appel in demande.outils
+    )
+
+
+def test_question_panne_ne_appelle_pas_signaler_incident(
+    faux_mcp, memoire_agent, brancher_modele, monkeypatch
+):
+    async def faux_parc(*_args, **_kwargs):
+        return _PARC_PANNE_WIFI_RABAT
+
+    monkeypatch.setattr("ai.agent.execution._precharger_parc", faux_parc)
+    _brancher_rag(monkeypatch, [_wifi()])
+    ctx = contexte(faux_mcp["MCP_JWT_SECRET"], utilisateur="hind", nom="Hind")
+    ctx.site = "Rabat"
+    brancher_modele(
+        [
+            AIMessage(
+                content=(
+                    "Oui, PAN-002 est en cours à Rabat. "
+                    "Souhaitez-vous que je vous rattache à cet incident ?"
+                )
+            )
+        ]
+    )
+
+    reponse = asyncio.run(
+        discuter(
+            "conv-hind-question",
+            "Y a-t-il une panne Wi-Fi en cours à Rabat ?",
+            ctx,
+        )
+    )
+    assert reponse.confirmation is None
+    assert "PAN-002" in reponse.message
+    assert all(appel.nom != "enregistrer_ticket" for appel in reponse.outils)
 
 
 def test_doublon_propose_signaler_incident(faux_mcp, memoire_agent, brancher_modele):

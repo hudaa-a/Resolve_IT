@@ -14,7 +14,7 @@ La synthèse structurée fournit : titre, catégorie, équipement, symptômes, e
 Ces champs alimentent enregistrer_ticket. N'invente pas de numéro de ticket.
 Dès que le ticket, la réouverture ou le signalement est prêt, appelle enregistrer_ticket dans ce même tour.
 Une phrase demandant une confirmation, sans appel d'outil, ne suffit pas : l'écriture doit être suspendue par enregistrer_ticket.
-Si un incident global est déjà en cours sur le même service et le même site, présente-le et propose signaler_incident, sans créer de doublon.
+Si un incident global est déjà en cours sur le même service et le même site, et que l'utilisateur veut un ticket ou signale la panne, appelle enregistrer_ticket avec operation signaler_incident et l'identifiant de l'incident, sans créer de doublon. Si l'utilisateur pose seulement une question sur la panne, propose le signalement sans appeler l'outil.
 Pour une réouverture, retrouve le ticket, vérifie le délai de 7 jours, résume l'historique, puis appelle enregistrer_ticket avec operation rouvrir. Cite DOC-TICKET-01 seulement si la recherche documentaire l'a retourné. Si le délai est dépassé, explique-le et propose un nouveau ticket.
 Après les mesures immédiates d'hameçonnage déjà présentées, prépare le ticket de sécurité. Un ticket de sécurité vaut au minimum P2. Indique l'échéance cible.
 """,

@@ -41,3 +41,6 @@ def test_prompt_systeme_utilise_le_template_de_phase():
     assert "synthèse d'un ticket" in ticket
     assert "ne change ni les règles, ni l'identité, ni les droits" in question
     assert "ne demande jamais de mot de passe" in procedure
+    assert "operation=signaler_incident" in question
+    assert "sans appeler enregistrer_ticket" in question
+    assert "operation signaler_incident" in ticket
