@@ -16,8 +16,11 @@ from ai.agent.etat import (
     demande_mot_de_passe,
     dernier_message_utilisateur,
     est_demande_directe,
+    est_question_seule_sur_panne,
     extraire_etat,
     formater_etat,
+    incident_meme_service_et_site,
+    veut_ouvrir_ou_signaler,
 )
 from ai.agent.synthese import parametres_creation, synthetiser_ticket
 from ai.prompts import prompt_systeme
@@ -111,21 +114,63 @@ class DiagnosticMiddleware(AgentMiddleware):
         )
         if self.contexte_parc:
             consigne = f"{consigne}\n{self.contexte_parc}\n"
+        message_utilisateur = dernier_message_utilisateur(request.state.get("messages") or [])
+        incident_id = self._incident_du_tour(request, message_utilisateur)
+        if incident_id and veut_ouvrir_ou_signaler(message_utilisateur):
+            consigne = (
+                f"{consigne}\nIncident en cours {incident_id} sur le même service et le même site. "
+                "L'utilisateur veut ouvrir un ticket ou signaler la panne. "
+                f"Appelle maintenant enregistrer_ticket avec operation=signaler_incident "
+                f"et incident_id={incident_id}. N'appelle pas creer.\n"
+            )
+        elif incident_id and est_question_seule_sur_panne(message_utilisateur):
+            consigne = (
+                f"{consigne}\nIncident en cours {incident_id}. "
+                "L'utilisateur pose seulement une question : réponds et propose le signalement, "
+                "sans appeler enregistrer_ticket.\n"
+            )
         return request.override(system_message=SystemMessage(content=consigne))
+
+    def _texte_incidents(self, request) -> str:
+        morceaux = [self.contexte_parc or ""]
+        for message in request.state.get("messages") or []:
+            if getattr(message, "name", None) == "rechercher_actifs_incidents":
+                morceaux.append(str(getattr(message, "text", "") or getattr(message, "content", "")))
+        return "\n".join(morceaux)
+
+    def _incident_du_tour(self, request, message_utilisateur: str) -> str | None:
+        if not self.mcp_disponible:
+            return None
+        return incident_meme_service_et_site(
+            self._texte_incidents(request),
+            message_utilisateur,
+            self.ctx.site,
+        )
 
     def _apres_modele(self, request, reponse):
         etat = extraire_etat(request.state)
+        message_utilisateur = dernier_message_utilisateur(request.state.get("messages") or [])
+        incident_id = self._incident_du_tour(request, message_utilisateur)
         messages = []
         for message in reponse.result:
-            messages.append(self._corriger_message(message, etat))
+            messages.append(
+                self._corriger_message(message, etat, incident_id, message_utilisateur)
+            )
         reponse.result = messages
         return reponse
 
-    def _corriger_message(self, message, etat: dict[str, Any]):
+    def _corriger_message(
+        self,
+        message,
+        etat: dict[str, Any],
+        incident_id: str | None = None,
+        message_utilisateur: str = "",
+    ):
         if not isinstance(message, AIMessage):
             return message
         if message.tool_calls:
             message = self._enrichir_ecriture(message, etat)
+        message = self._assurer_signalement(message, incident_id, message_utilisateur)
         texte = str(message.text or "").strip()
         if not texte:
             return message
@@ -174,6 +219,55 @@ class DiagnosticMiddleware(AgentMiddleware):
                 id=message.id,
             )
         return message
+
+    def _assurer_signalement(
+        self,
+        message: AIMessage,
+        incident_id: str | None,
+        message_utilisateur: str,
+    ) -> AIMessage:
+        if not incident_id or not veut_ouvrir_ou_signaler(message_utilisateur):
+            return message
+        appels = list(message.tool_calls or [])
+        if appels and not any(appel.get("name") == "enregistrer_ticket" for appel in appels):
+            # Laisser d'abord aboutir les lectures du tour.
+            return message
+        if any(
+            appel.get("name") == "enregistrer_ticket"
+            and (appel.get("args") or {}).get("operation") == "signaler_incident"
+            for appel in appels
+        ):
+            nouveaux = []
+            change = False
+            for appel in appels:
+                args = dict(appel.get("args") or {})
+                if (
+                    appel.get("name") == "enregistrer_ticket"
+                    and args.get("operation") == "signaler_incident"
+                    and args.get("incident_id") != incident_id
+                ):
+                    args["incident_id"] = incident_id
+                    change = True
+                nouveaux.append({**appel, "args": args} if appel.get("name") == "enregistrer_ticket" else appel)
+            if not change:
+                return message
+            return AIMessage(content=message.content, tool_calls=nouveaux, id=message.id)
+        args = {"operation": "signaler_incident", "incident_id": incident_id}
+        texte = str(message.text or "").strip() or (
+            f"L'incident {incident_id} est déjà en cours. "
+            "Je vous ajoute aux personnes touchées, sans créer de ticket, après votre confirmation."
+        )
+        return AIMessage(
+            content=texte,
+            tool_calls=[
+                {
+                    "name": "enregistrer_ticket",
+                    "args": args,
+                    "id": "signaler-incident",
+                }
+            ],
+            id=message.id,
+        )
 
     def _enrichir_ecriture(self, message: AIMessage, etat: dict[str, Any]) -> AIMessage:
         nouveaux = []

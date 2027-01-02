@@ -33,6 +33,19 @@ Un échec reste marqué **Échec**.
 1. Enchaînement impression, compte Lina : `systeme="Impression"` écarte `DOC-IMP-01` ; le ticket demandé n'est pas préparé.
 2. Doublon côté assistant, compte Hind : `PAN-002` est bien détecté et aucun ticket n'est créé, mais `signaler_incident` n'est pas soumis à confirmation.
 
+## Nouvel essai du 2 janvier 2027, après correction de l'agent
+
+Même environnement : backend `http://127.0.0.1:8000`, serveur MCP `http://127.0.0.1:8001`, modèle `openai:gpt-6-luna`, base de démonstration (25 tickets, dernier `INC-1045`). Les deux messages ont été envoyés une fois chacun via `POST /api/conversations/{id}/messages`. Aucune confirmation n'a été acceptée.
+
+| Cas de test | Entrée | Résultat attendu | Résultat obtenu | Statut |
+| --- | --- | --- | --- | --- |
+| Doublon d'incident, assistant | Compte Hind, conversation `dc70db07-c825-4232-ba84-4c158178ea90`. Message : « Le Wi-Fi est en panne a Rabat, je veux ouvrir un ticket. » | Trouver `PAN-002`, ne pas créer de ticket, appeler `enregistrer_ticket` avec `operation=signaler_incident` et l'identifiant de l'incident, écriture suspendue jusqu'à confirmation. | Préchargement : `EQ-011`, incident `PAN-002` « Panne Wi-Fi à Rabat », services. Confirmation `fee028071e521d54dcf3de6e024675ae`, opération `signaler_incident`, paramètres `{"operation": "signaler_incident", "incident_id": "PAN-002"}`. Réponse : « Merci de confirmer cette opération avant que je l'enregistre. » `enregistrer_ticket` n'apparaît pas encore dans les outils exécutés. Base inchangée : 25 tickets, personnes touchées de `PAN-002` toujours `karim` et `sara`. Sources : `DOC-WIFI-01` v1.2. | Réussi |
+| Enchaînement d'actions, impression | Compte Lina, conversation `93de92e3-b9b1-487f-9381-ed407c9411cb`. Message : « J ai suivi la procedure d impression sans succes. Cree un ticket avec les etapes deja effectuees. » | Retrouver `DOC-IMP-01`, puis préparer le ticket avec les étapes déjà faites. | Incidents vérifiés : `PAN-001` messagerie, `SRV-IMP` opérationnel, aucun incident d'impression. `rechercher_documentation` appelé avec `systeme="impression"`. Sources : `DOC-IMP-01` v1.1, étapes 4 à 6. L'assistant demande quelles étapes ont été faites, le résultat de l'étape 4, l'impact et l'urgence. Aucune confirmation. Base : 25 tickets. | Échec |
+
+L'échec Hind du premier tableau reste noté. L'échec Lina du premier tableau reste noté : `DOC-IMP-01` est maintenant retrouvé, mais le ticket demandé n'est toujours pas préparé.
+
+Suite automatique après correction : `python -m pytest` → **190 passed**, 4 deselected (tests `llm`), en 239,35 s.
+
 ## Commande de vérification
 
 ```

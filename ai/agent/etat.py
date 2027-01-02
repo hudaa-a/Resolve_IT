@@ -70,6 +70,26 @@ _ECHEANCE = re.compile(
     re.IGNORECASE,
 )
 _INC = re.compile(r"\bINC-\d+\b", re.IGNORECASE)
+_PAN = re.compile(r"\bPAN-\d+\b", re.IGNORECASE)
+_VEUT_TICKET_OU_SIGNALEMENT = re.compile(
+    r"(ticket|signaler|signale[rz]?|rattache)",
+    re.IGNORECASE,
+)
+_PANNE_DECLAREE = re.compile(
+    r"(en panne|panne (de |du |d['’]|a |à )|ne (marche|fonctionne) (plus|pas))",
+    re.IGNORECASE,
+)
+_QUESTION_PANNE = re.compile(
+    r"(y a[- ]t[- ]il|est[- ]ce qu|existe[- ]t[- ]il|quelle? est|quel est)",
+    re.IGNORECASE,
+)
+_SERVICES_MESSAGE = (
+    ("wifi", ("wi-fi", "wifi", "wlan")),
+    ("messagerie", ("messagerie", "mail", "outlook", "courriel")),
+    ("vpn", ("vpn",)),
+    ("imprimante", ("imprimante", "impression")),
+    ("reseau", ("réseau", "reseau")),
+)
 _ERREUR_INCONNUE = re.compile(
     r"(je ne (sais|connais) pas|aucun(e)? (message|erreur)|"
     r"pas (de message|d['’]erreur)|je n['’]ai (pas )?(vu|le message))",
@@ -148,6 +168,54 @@ def est_reouverture(message: str) -> bool:
 def est_demande_directe(message: str) -> bool:
     texte = message or ""
     return bool(_TICKET_DIRECT.search(texte) or _LECTURE_TICKET.search(texte))
+
+
+def est_question_seule_sur_panne(message: str) -> bool:
+    """Vrai si l'utilisateur interroge sur une panne, sans demander de ticket ni de signalement."""
+    texte = (message or "").strip()
+    if not texte:
+        return False
+    if _VEUT_TICKET_OU_SIGNALEMENT.search(texte):
+        return False
+    if _QUESTION_PANNE.search(texte):
+        return True
+    return texte.endswith("?") and not _PANNE_DECLAREE.search(texte)
+
+
+def veut_ouvrir_ou_signaler(message: str) -> bool:
+    """Vrai si l'utilisateur veut un ticket ou signale une panne, pas s'il pose seulement une question."""
+    texte = (message or "").strip()
+    if not texte or est_question_seule_sur_panne(texte):
+        return False
+    return bool(_VEUT_TICKET_OU_SIGNALEMENT.search(texte) or _PANNE_DECLAREE.search(texte))
+
+
+def _service_du_texte(texte: str) -> str | None:
+    brut = (texte or "").lower()
+    for nom, mots in _SERVICES_MESSAGE:
+        if any(mot in brut for mot in mots):
+            return nom
+    return None
+
+
+def incident_meme_service_et_site(contexte: str, message: str, site: str) -> str | None:
+    """Retrouve un incident PAN-… déjà lu, pour le même service et le même site."""
+    service = _service_du_texte(message)
+    if not service or not contexte:
+        return None
+    site_brut = (site or "").lower()
+    for trouve in _PAN.finditer(contexte):
+        debut = max(0, trouve.start() - 220)
+        fin = min(len(contexte), trouve.end() + 220)
+        fenetre = contexte[debut:fin].lower()
+        if "resolu" in fenetre and "en_cours" not in fenetre:
+            continue
+        if _service_du_texte(fenetre) != service:
+            continue
+        if site_brut and site_brut not in fenetre:
+            continue
+        return trouve.group(0).upper()
+    return None
 
 
 def inferer_systeme(texte: str) -> str | None:
