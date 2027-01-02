@@ -53,6 +53,32 @@ def test_conversation_d_autrui_inaccessible():
     assert all(item["id"] != conversation_id for item in liste_reda.json())
 
 
+def test_apercu_est_le_premier_message_utilisateur(monkeypatch):
+    async def faux_discuter(conversation_id, message, ctx):
+        return ReponseAgent(message="Réponse plus récente de l'assistant.")
+
+    monkeypatch.setattr("backend.routes.conversations.discuter", faux_discuter)
+    headers = _login("imane")
+    conversation_id = _creer(headers)
+
+    liste_vide = client.get("/api/conversations", headers=headers)
+    assert liste_vide.status_code == 200
+    vide = next(item for item in liste_vide.json() if item["id"] == conversation_id)
+    assert vide["apercu"] == ""
+
+    envoi = client.post(
+        f"/api/conversations/{conversation_id}/messages",
+        headers=headers,
+        json={"message": "Mon VPN ne se connecte plus."},
+    )
+    assert envoi.status_code == 200, envoi.text
+
+    liste = client.get("/api/conversations", headers=headers)
+    assert liste.status_code == 200
+    item = next(ligne for ligne in liste.json() if ligne["id"] == conversation_id)
+    assert item["apercu"] == "Mon VPN ne se connecte plus."
+
+
 def test_historique_conserve_apres_redemarrage(monkeypatch):
     async def faux_discuter(conversation_id, message, ctx):
         assert ctx.id == "imane"

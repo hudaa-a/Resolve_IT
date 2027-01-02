@@ -1,7 +1,12 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { api, ErreurRequete } from "../../commun/api";
+import Bouton from "../../commun/Bouton";
+import Carte from "../../commun/Carte";
+import Champ from "../../commun/Champ";
+import EntetePage from "../../commun/EntetePage";
 import FenetreConfirmation from "../../commun/FenetreConfirmation";
 import MessageErreur from "../../commun/MessageErreur";
+import Selecteur from "../../commun/Selecteur";
 import type { Categorie } from "../../commun/types";
 import {
   CATEGORIES,
@@ -44,6 +49,7 @@ export default function FormulaireCreation({ onAnnuler, onCree }: Props) {
   const [essais, setEssais] = useState("");
   const [evaluation, setEvaluation] = useState<EvaluationPriorite | null>(null);
   const [erreur, setErreur] = useState("");
+  const [erreurCible, setErreurCible] = useState("");
   const [doublon, setDoublon] = useState<{ incident_id: string; message: string } | null>(null);
   const [confirmation, setConfirmation] = useState(false);
   const [envoi, setEnvoi] = useState(false);
@@ -83,14 +89,15 @@ export default function FormulaireCreation({ onAnnuler, onCree }: Props) {
   function demanderCreation(event: FormEvent) {
     event.preventDefault();
     setErreur("");
+    setErreurCible("");
     setDoublon(null);
     setSignalement("");
     if (cible === "equipement" && !equipementId) {
-      setErreur("Choisissez un équipement.");
+      setErreurCible("Choisissez un équipement.");
       return;
     }
     if (cible === "service" && !serviceId) {
-      setErreur("Choisissez un service.");
+      setErreurCible("Choisissez un service.");
       return;
     }
     setConfirmation(true);
@@ -139,78 +146,68 @@ export default function FormulaireCreation({ onAnnuler, onCree }: Props) {
   }
 
   return (
-    <section className="flex flex-col gap-4">
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-        <h1 className="text-xl font-semibold">Nouveau ticket</h1>
-        <button type="button" className="rounded border border-slate-300 px-3 py-2 text-sm" onClick={onAnnuler}>
-          Retour
-        </button>
-      </div>
+    <section className="flex flex-col gap-6">
+      <EntetePage
+        titre="Nouveau ticket"
+        description="Décrivez le problème. La priorité est calculée par le serveur."
+        action={
+          <Bouton variante="secondaire" onClick={onAnnuler}>
+            Retour
+          </Bouton>
+        }
+      />
       {erreur ? <MessageErreur message={erreur} /> : null}
       {doublon ? (
-        <div className="rounded border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
-          <p>{doublon.message}</p>
-          <p className="mt-1">Incident existant : {doublon.incident_id || "non précisé"}.</p>
+        <Carte className="border-attention/40 p-4">
+          <p className="text-[15px] text-texte">{doublon.message}</p>
+          <p className="mt-1 text-sm text-texte-sec">Incident existant : {doublon.incident_id || "non précisé"}.</p>
           {doublon.incident_id ? (
-            <button
-              type="button"
-              className="mt-2 rounded border border-amber-300 px-3 py-2 text-sm"
-              onClick={() => void signaler()}
-            >
+            <Bouton variante="secondaire" className="mt-3" onClick={() => void signaler()}>
               Signaler que je suis touché
-            </button>
+            </Bouton>
           ) : null}
-          {signalement ? <p className="mt-2">{signalement}</p> : null}
-        </div>
+          {signalement ? <p className="mt-2 text-sm text-texte">{signalement}</p> : null}
+        </Carte>
       ) : null}
 
-      <form className="grid gap-3" onSubmit={demanderCreation}>
-        <label className="block text-sm text-slate-700">
-          Titre
-          <input
-            className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-sm"
-            value={titre}
-            onChange={(event) => setTitre(event.target.value)}
-            required
-          />
-        </label>
-        <label className="block text-sm text-slate-700">
-          Description
-          <textarea
-            className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-sm"
+      <form className="grid gap-4" onSubmit={demanderCreation}>
+        <Carte className="grid gap-4 p-4">
+          <Champ label="Titre" value={titre} onChange={(event) => setTitre(event.target.value)} required />
+          <Champ
+            label="Description"
+            multiligne
             rows={4}
             value={description}
             onChange={(event) => setDescription(event.target.value)}
             required
           />
-        </label>
-        <fieldset className="grid gap-2">
-          <legend className="text-sm text-slate-700">Concerne</legend>
-          <label className="flex items-center gap-2 text-sm">
-            <input
-              type="radio"
-              name="cible"
-              checked={cible === "equipement"}
-              onChange={() => setCible("equipement")}
-            />
-            Un équipement
-          </label>
-          <label className="flex items-center gap-2 text-sm">
-            <input
-              type="radio"
-              name="cible"
-              checked={cible === "service"}
-              onChange={() => setCible("service")}
-            />
-            Un service
-          </label>
-        </fieldset>
-        {cible === "equipement" ? (
-          <label className="block text-sm text-slate-700">
-            Équipement
-            {equipements.length > 0 ? (
-              <select
-                className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-sm"
+        </Carte>
+        <Carte className="grid gap-4 p-4">
+          <fieldset className="grid gap-2">
+            <legend className="text-[15px] text-texte-sec">Concerne</legend>
+            <label className="flex items-center gap-2 text-[15px] text-texte">
+              <input
+                type="radio"
+                name="cible"
+                checked={cible === "equipement"}
+                onChange={() => setCible("equipement")}
+              />
+              Un équipement
+            </label>
+            <label className="flex items-center gap-2 text-[15px] text-texte">
+              <input
+                type="radio"
+                name="cible"
+                checked={cible === "service"}
+                onChange={() => setCible("service")}
+              />
+              Un service
+            </label>
+          </fieldset>
+          {cible === "equipement" ? (
+            equipements.length > 0 ? (
+              <Selecteur
+                label="Équipement"
                 value={equipementId}
                 onChange={(event) => setEquipementId(event.target.value)}
                 required
@@ -220,23 +217,21 @@ export default function FormulaireCreation({ onAnnuler, onCree }: Props) {
                     {item.id} · {item.nom}
                   </option>
                 ))}
-              </select>
+              </Selecteur>
             ) : (
-              <input
-                className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-sm"
+              <Champ
+                label="Équipement"
                 value={equipementId}
                 onChange={(event) => setEquipementId(event.target.value)}
                 placeholder="EQ-001"
                 required
+                erreur={erreurCible}
               />
-            )}
-          </label>
-        ) : null}
-        <label className="block text-sm text-slate-700">
-          Service {cible === "equipement" ? "(facultatif, pour la priorité)" : ""}
+            )
+          ) : null}
           {services.length > 0 ? (
-            <select
-              className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-sm"
+            <Selecteur
+              label={`Service ${cible === "equipement" ? "(facultatif, pour la priorité)" : ""}`}
               value={serviceId}
               onChange={(event) => setServiceId(event.target.value)}
               required={cible === "service"}
@@ -248,21 +243,24 @@ export default function FormulaireCreation({ onAnnuler, onCree }: Props) {
                   {item.critique ? " · critique" : ""}
                 </option>
               ))}
-            </select>
+            </Selecteur>
           ) : (
-            <input
-              className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-sm"
+            <Champ
+              label="Service"
               value={serviceId}
               onChange={(event) => setServiceId(event.target.value)}
               placeholder="SRV-VPN"
               required={cible === "service"}
+              erreur={erreurCible}
             />
           )}
-        </label>
-        <label className="block text-sm text-slate-700">
-          Catégorie
-          <select
-            className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-sm"
+          {erreurCible && (equipements.length > 0 || services.length > 0) ? (
+            <p className="text-sm text-danger">{erreurCible}</p>
+          ) : null}
+        </Carte>
+        <Carte className="grid gap-4 p-4">
+          <Selecteur
+            label="Catégorie"
             value={categorie}
             onChange={(event) => setCategorie(event.target.value as Categorie)}
           >
@@ -271,12 +269,9 @@ export default function FormulaireCreation({ onAnnuler, onCree }: Props) {
                 {LIBELLE_CATEGORIE[valeur]}
               </option>
             ))}
-          </select>
-        </label>
-        <label className="block text-sm text-slate-700">
-          Impact
-          <select
-            className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-sm"
+          </Selecteur>
+          <Selecteur
+            label="Impact"
             value={impact}
             onChange={(event) => setImpact(Number(event.target.value))}
           >
@@ -285,13 +280,10 @@ export default function FormulaireCreation({ onAnnuler, onCree }: Props) {
                 {item.texte}
               </option>
             ))}
-          </select>
-        </label>
-        <p className="text-xs text-slate-600">L'impact indique combien de personnes sont touchées.</p>
-        <label className="block text-sm text-slate-700">
-          Urgence
-          <select
-            className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-sm"
+          </Selecteur>
+          <p className="text-xs text-texte-sec">L'impact indique combien de personnes sont touchées.</p>
+          <Selecteur
+            label="Urgence"
             value={urgence}
             onChange={(event) => setUrgence(Number(event.target.value))}
           >
@@ -300,31 +292,27 @@ export default function FormulaireCreation({ onAnnuler, onCree }: Props) {
                 {item.texte}
               </option>
             ))}
-          </select>
-        </label>
-        <p className="text-xs text-slate-600">L'urgence indique si le travail peut continuer.</p>
-        <label className="block text-sm text-slate-700">
-          Essais déjà réalisés
-          <textarea
-            className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-sm"
+          </Selecteur>
+          <p className="text-xs text-texte-sec">L'urgence indique si le travail peut continuer.</p>
+          <Champ
+            label="Essais déjà réalisés"
+            multiligne
             rows={3}
             value={essais}
             onChange={(event) => setEssais(event.target.value)}
           />
-        </label>
-        {evaluation ? (
-          <p className="rounded border border-slate-200 bg-slate-50 p-3 text-sm">
-            Priorité calculée : {evaluation.priorite}, échéance {formaterDate(evaluation.echeance)}.
-            <span className="mt-1 block text-slate-600">{evaluation.explication}</span>
-          </p>
-        ) : null}
-        <button
-          type="submit"
-          className="w-full rounded bg-slate-800 px-3 py-2 text-sm text-white disabled:opacity-60 sm:w-auto"
-          disabled={envoi}
-        >
+          {evaluation ? (
+            <Carte className="bg-surface-haute p-3">
+              <p className="text-[15px] text-texte">
+                Priorité calculée : {evaluation.priorite}, échéance {formaterDate(evaluation.echeance)}.
+              </p>
+              <p className="mt-1 text-sm text-texte-sec">{evaluation.explication}</p>
+            </Carte>
+          ) : null}
+        </Carte>
+        <Bouton type="submit" variante="principal" disabled={envoi}>
           Créer le ticket
-        </button>
+        </Bouton>
       </form>
 
       {confirmation ? (

@@ -2,8 +2,14 @@ import { useEffect, useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router-dom";
 import { api, ErreurRequete } from "../../commun/api";
 import Badge from "../../commun/Badge";
+import Bouton from "../../commun/Bouton";
+import Carte from "../../commun/Carte";
+import Champ from "../../commun/Champ";
 import Chargement from "../../commun/Chargement";
+import EntetePage from "../../commun/EntetePage";
+import { libelle } from "../../commun/libelles";
 import MessageErreur from "../../commun/MessageErreur";
+import Selecteur from "../../commun/Selecteur";
 import Tableau from "../../commun/Tableau";
 import type { Equipement, EtatService, Role, Systeme, UtilisateurSession } from "../../commun/types";
 import { ETATS, SITES, SYSTEMES } from "./constantes";
@@ -95,53 +101,48 @@ export default function PageFicheEquipement() {
     return (
       <section className="flex flex-col gap-3">
         <MessageErreur message={erreur || "Équipement introuvable."} />
-        <Link to="/parc" className="text-sm underline">
+        <Link to="/parc" className="text-sm text-accent">
           Retour au parc
         </Link>
       </section>
     );
   }
 
+  const infos = [
+    ["Type", fiche.type],
+    ["Système", libelle(fiche.systeme)],
+    ["Site", fiche.site ?? "—"],
+    ["Emplacement", fiche.emplacement ?? "—"],
+    ["Attribué à", fiche.utilisateur ?? "Non attribué"],
+  ];
+
   return (
-    <section className="flex flex-col gap-4">
-      <p className="text-sm">
-        <Link to="/parc" className="underline">
-          Retour au parc
-        </Link>
-      </p>
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-        <h1 className="text-xl font-semibold">
-          {fiche.id} · {fiche.nom}
-        </h1>
-        <Badge texte={fiche.etat} ton={tonEtat(fiche.etat)} />
-      </div>
+    <section className="flex flex-col gap-6">
+      <EntetePage
+        titre={`${fiche.id} · ${fiche.nom}`}
+        description="Fiche de l’équipement et logiciels installés."
+        action={
+          <div className="flex flex-wrap items-center gap-3">
+            <Badge texte={libelle(fiche.etat)} ton={tonEtat(fiche.etat)} />
+            <Link to="/parc" className="bouton bouton-secondaire">
+              Retour au parc
+            </Link>
+          </div>
+        }
+      />
       {erreur ? <MessageErreur message={erreur} /> : null}
 
-      <dl className="grid gap-2 text-sm sm:grid-cols-2">
-        <div>
-          <dt className="text-slate-500">Type</dt>
-          <dd>{fiche.type}</dd>
-        </div>
-        <div>
-          <dt className="text-slate-500">Système</dt>
-          <dd>{fiche.systeme}</dd>
-        </div>
-        <div>
-          <dt className="text-slate-500">Site</dt>
-          <dd>{fiche.site ?? "—"}</dd>
-        </div>
-        <div>
-          <dt className="text-slate-500">Emplacement</dt>
-          <dd>{fiche.emplacement ?? "—"}</dd>
-        </div>
-        <div>
-          <dt className="text-slate-500">Attribué à</dt>
-          <dd>{fiche.utilisateur ?? "Non attribué"}</dd>
-        </div>
-      </dl>
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        {infos.map(([nomInfo, valeur]) => (
+          <Carte key={nomInfo} className="p-4">
+            <p className="fiche-label">{nomInfo}</p>
+            <p className="mt-2 text-[15px] text-texte">{valeur}</p>
+          </Carte>
+        ))}
+      </div>
 
       <div>
-        <h2 className="mb-2 text-base font-semibold">Logiciels installés</h2>
+        <h2 className="mb-3 text-base font-medium text-texte">Logiciels installés</h2>
         <Tableau
           vide="Aucun logiciel installé."
           lignes={fiche.logiciels ?? []}
@@ -154,94 +155,59 @@ export default function PageFicheEquipement() {
       </div>
 
       {admin ? (
-        <form className="grid gap-3 rounded border border-slate-200 p-3 sm:grid-cols-2" onSubmit={enregistrer}>
-          <h2 className="text-base font-semibold sm:col-span-2">Modifier et attribuer</h2>
-          <label className="block text-sm text-slate-700">
-            Nom
-            <input
-              className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-sm"
-              value={nom}
-              onChange={(event) => setNom(event.target.value)}
-              required
-            />
-          </label>
-          <label className="block text-sm text-slate-700">
-            Type
-            <input
-              className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-sm"
-              value={type}
-              onChange={(event) => setType(event.target.value)}
-              required
-            />
-          </label>
-          <label className="block text-sm text-slate-700">
-            Système
-            <select
-              className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-sm"
+        <Carte className="p-4">
+          <form className="grid gap-3 sm:grid-cols-2" onSubmit={enregistrer}>
+            <h2 className="text-base font-medium text-texte sm:col-span-2">Modifier et attribuer</h2>
+            <Champ label="Nom" value={nom} onChange={(event) => setNom(event.target.value)} required />
+            <Champ label="Type" value={type} onChange={(event) => setType(event.target.value)} required />
+            <Selecteur
+              label="Système"
               value={systeme}
               onChange={(event) => setSysteme(event.target.value as Systeme)}
             >
               {SYSTEMES.map((valeur) => (
                 <option key={valeur} value={valeur}>
-                  {valeur}
+                  {libelle(valeur)}
                 </option>
               ))}
-            </select>
-          </label>
-          <label className="block text-sm text-slate-700">
-            Site
-            <select
-              className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-sm"
-              value={siteId}
-              onChange={(event) => setSiteId(event.target.value)}
-            >
+            </Selecteur>
+            <Selecteur label="Site" value={siteId} onChange={(event) => setSiteId(event.target.value)}>
               {SITES.map((item) => (
                 <option key={item.id} value={item.id}>
                   {item.nom}
                 </option>
               ))}
-            </select>
-          </label>
-          <label className="block text-sm text-slate-700">
-            État
-            <select
-              className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-sm"
+            </Selecteur>
+            <Selecteur
+              label="État"
               value={etat}
               onChange={(event) => setEtat(event.target.value as EtatService)}
             >
               {ETATS.map((valeur) => (
                 <option key={valeur} value={valeur}>
-                  {valeur}
+                  {libelle(valeur)}
                 </option>
               ))}
-            </select>
-          </label>
-          <label className="block text-sm text-slate-700">
-            Utilisateur (identifiant, vide pour détacher)
-            <input
-              className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-sm"
+            </Selecteur>
+            <Champ
+              label="Utilisateur (identifiant, vide pour détacher)"
               value={utilisateurId}
               onChange={(event) => setUtilisateurId(event.target.value)}
             />
-          </label>
-          <label className="block text-sm text-slate-700 sm:col-span-2">
-            Emplacement
-            <input
-              className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-sm"
-              value={emplacement}
-              onChange={(event) => setEmplacement(event.target.value)}
-            />
-          </label>
-          <div className="sm:col-span-2">
-            <button
-              type="submit"
-              className="rounded bg-slate-800 px-3 py-2 text-sm text-white disabled:opacity-60"
-              disabled={envoi}
-            >
-              {envoi ? "Enregistrement…" : "Enregistrer"}
-            </button>
-          </div>
-        </form>
+            <div className="sm:col-span-2">
+              <Champ
+                label="Emplacement"
+                value={emplacement}
+                onChange={(event) => setEmplacement(event.target.value)}
+              />
+            </div>
+            <div className="sm:col-span-2">
+              <Bouton type="submit" variante="principal" disabled={envoi}>
+                {envoi ? "Enregistrement…" : "Enregistrer"}
+              </Bouton>
+            </div>
+          </form>
+        </Carte>
       ) : null}
     </section>
   );

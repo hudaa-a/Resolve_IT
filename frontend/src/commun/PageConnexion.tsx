@@ -1,5 +1,10 @@
 import { useState, type FormEvent } from "react";
+import { Eye, EyeOff, Lock, User } from "lucide-react";
 import { api, ErreurRequete } from "./api";
+import ArcLumineux from "./ArcLumineux";
+import Bouton from "./Bouton";
+import BoutonIcone from "./BoutonIcone";
+import Champ from "./Champ";
 import MessageErreur from "./MessageErreur";
 import type { ReponseConnexion } from "./types";
 
@@ -10,6 +15,7 @@ type Props = {
 export default function PageConnexion({ onConnecte }: Props) {
   const [identifiant, setIdentifiant] = useState("");
   const [motDePasse, setMotDePasse] = useState("");
+  const [visible, setVisible] = useState(false);
   const [erreur, setErreur] = useState("");
   const [envoi, setEnvoi] = useState(false);
 
@@ -31,51 +37,54 @@ export default function PageConnexion({ onConnecte }: Props) {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center px-4">
-      <form
-        className="w-full max-w-sm rounded border border-slate-200 bg-white p-5"
-        onSubmit={soumettre}
-      >
-        <h1 className="text-xl font-semibold">ResolvIT</h1>
-        <p className="mt-1 text-sm text-slate-600">Connectez-vous pour accéder au support.</p>
+    <div className="page-connexion grid lg:grid-cols-2">
+      <section className="page-connexion-visuel relative flex min-h-[46vh] items-center justify-center px-6 py-10 lg:min-h-0">
+        <ArcLumineux variante="connexion" className="arc-connexion" />
+        <div className="relative z-10 max-w-[200px] text-center sm:max-w-[240px] lg:max-w-[280px]">
+          <p className="text-[11px] tracking-[0.28em] text-accent uppercase">Support informatique</p>
+          <h1 className="titre-connexion mt-3">ResolvIT</h1>
+          <p className="mt-3 text-[14px] text-texte-sec lg:text-[15px]">Décrivez la panne, l’assistant vous guide.</p>
+        </div>
+      </section>
 
-        <label className="mt-4 block text-sm text-slate-700">
-          Identifiant
-          <input
-            className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-sm"
+      <section className="page-connexion-formulaire relative flex items-center justify-center px-6 py-10 lg:min-h-0">
+        <div className="lueur-connexion hidden lg:block" />
+        <form className="relative z-10 flex w-full max-w-[400px] flex-col gap-4" onSubmit={soumettre}>
+          <div>
+            <h2 className="titre-formulaire">Connexion</h2>
+            <p className="mt-2 text-[15px] text-texte-sec">Connectez-vous pour accéder au support.</p>
+          </div>
+          <Champ
+            label="Identifiant"
+            icone={<User size={18} strokeWidth={1.5} />}
             value={identifiant}
             onChange={(event) => setIdentifiant(event.target.value)}
             autoComplete="username"
             required
           />
-        </label>
-
-        <label className="mt-3 block text-sm text-slate-700">
-          Mot de passe
-          <input
-            className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-sm"
-            type="password"
+          <Champ
+            label="Mot de passe"
+            icone={<Lock size={18} strokeWidth={1.5} />}
+            type={visible ? "text" : "password"}
             value={motDePasse}
             onChange={(event) => setMotDePasse(event.target.value)}
             autoComplete="current-password"
             required
+            suffixe={
+              <BoutonIcone
+                label={visible ? "Masquer le mot de passe" : "Afficher le mot de passe"}
+                onClick={() => setVisible((valeur) => !valeur)}
+              >
+                {visible ? <EyeOff size={18} strokeWidth={1.5} /> : <Eye size={18} strokeWidth={1.5} />}
+              </BoutonIcone>
+            }
           />
-        </label>
-
-        {erreur ? (
-          <div className="mt-3">
-            <MessageErreur message={erreur} />
-          </div>
-        ) : null}
-
-        <button
-          type="submit"
-          className="mt-4 w-full rounded bg-slate-800 px-3 py-2 text-sm text-white disabled:opacity-60"
-          disabled={envoi}
-        >
-          {envoi ? "Connexion…" : "Se connecter"}
-        </button>
-      </form>
+          {erreur ? <MessageErreur message={erreur} /> : null}
+          <Bouton type="submit" variante="principal" className="bouton-pilule w-full" disabled={envoi}>
+            {envoi ? "Connexion…" : "Se connecter"}
+          </Bouton>
+        </form>
+      </section>
     </div>
   );
 }

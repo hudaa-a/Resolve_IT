@@ -1,4 +1,6 @@
 import type { Categorie, Priorite, Role, StatutTicket } from "../../commun/types";
+import { formaterDate as formaterDateCommune } from "../../commun/dates";
+import { libelle } from "../../commun/libelles";
 
 export type PersonneTicket = {
   id: string;
@@ -91,22 +93,22 @@ export const CATEGORIES: Categorie[] = [
 ];
 
 export const LIBELLE_STATUT: Record<StatutTicket, string> = {
-  ouvert: "Ouvert",
-  en_cours: "En cours",
-  resolu: "Résolu",
-  cloture: "Clôturé",
-  rouvert: "Rouvert",
+  ouvert: libelle("ouvert"),
+  en_cours: libelle("en_cours"),
+  resolu: libelle("resolu"),
+  cloture: libelle("cloture"),
+  rouvert: libelle("rouvert"),
 };
 
 export const LIBELLE_CATEGORIE: Record<Categorie, string> = {
-  reseau: "Réseau",
-  vpn: "VPN",
-  messagerie: "Messagerie",
-  imprimante: "Imprimante",
-  compte: "Compte",
-  logiciel: "Logiciel",
-  materiel: "Matériel",
-  securite: "Sécurité",
+  reseau: libelle("reseau"),
+  vpn: libelle("vpn"),
+  messagerie: libelle("messagerie"),
+  imprimante: libelle("imprimante"),
+  compte: libelle("compte"),
+  logiciel: libelle("logiciel"),
+  materiel: libelle("materiel"),
+  securite: libelle("securite"),
 };
 
 export function nomPersonne(valeur: string | PersonneTicket | null | undefined): string {
@@ -116,15 +118,13 @@ export function nomPersonne(valeur: string | PersonneTicket | null | undefined):
 }
 
 export function formaterDate(valeur: string | null | undefined): string {
-  if (!valeur) return "—";
-  const date = new Date(valeur);
-  if (Number.isNaN(date.getTime())) return valeur;
-  return date.toLocaleString("fr-FR");
+  return formaterDateCommune(valeur);
 }
 
-export function tonPriorite(priorite: Priorite): "neutre" | "ok" | "alerte" | "danger" {
+export function tonPriorite(priorite: Priorite): "neutre" | "ok" | "alerte" | "danger" | "info" {
   if (priorite === "P1") return "danger";
   if (priorite === "P2") return "alerte";
+  if (priorite === "P3") return "info";
   return "neutre";
 }
 

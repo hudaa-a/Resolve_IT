@@ -1,9 +1,17 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
+import { Monitor, Search } from "lucide-react";
 import { api, ErreurRequete } from "../../commun/api";
 import Badge from "../../commun/Badge";
+import Bouton from "../../commun/Bouton";
+import Carte from "../../commun/Carte";
+import Champ from "../../commun/Champ";
 import Chargement from "../../commun/Chargement";
+import EntetePage from "../../commun/EntetePage";
+import EtatVide from "../../commun/EtatVide";
+import { libelle } from "../../commun/libelles";
 import MessageErreur from "../../commun/MessageErreur";
+import Selecteur from "../../commun/Selecteur";
 import Tableau from "../../commun/Tableau";
 import type { Equipement, EtatService, Role, Systeme, UtilisateurSession } from "../../commun/types";
 import { ETATS, SITES, SYSTEMES } from "./constantes";
@@ -101,159 +109,110 @@ export default function PageParc() {
   }
 
   return (
-    <section className="flex flex-col gap-4">
-      <h1 className="text-xl font-semibold">Parc</h1>
+    <section className="flex flex-col gap-6">
+      <EntetePage titre="Parc" description="Consultez les équipements et leur état." />
       {erreur ? <MessageErreur message={erreur} /> : null}
 
-      <form className="grid gap-3 rounded border border-slate-200 p-3 sm:grid-cols-3" onSubmit={filtrer}>
-        <label className="block text-sm text-slate-700">
-          Site
-          <select
-            className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-sm"
-            value={site}
-            onChange={(event) => setSite(event.target.value)}
-          >
-            <option value="">Tous</option>
-            {SITES.map((item) => (
-              <option key={item.id} value={item.id}>
-                {item.nom}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="block text-sm text-slate-700">
-          État
-          <select
-            className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-sm"
-            value={etat}
-            onChange={(event) => setEtat(event.target.value)}
-          >
-            <option value="">Tous</option>
-            {ETATS.map((valeur) => (
-              <option key={valeur} value={valeur}>
-                {valeur}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="block text-sm text-slate-700">
-          Recherche
-          <input
-            className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-sm"
-            value={texte}
-            onChange={(event) => setTexte(event.target.value)}
-            placeholder="Nom de l’équipement"
-          />
-        </label>
-        <div className="sm:col-span-3">
-          <button type="submit" className="rounded bg-slate-800 px-3 py-2 text-sm text-white">
-            Filtrer
-          </button>
-        </div>
+      <form className="carte barre-filtres grid gap-3 md:grid-cols-4 md:items-end" onSubmit={filtrer}>
+        <Selecteur label="Site" value={site} onChange={(event) => setSite(event.target.value)}>
+          <option value="">Tous</option>
+          {SITES.map((item) => (
+            <option key={item.id} value={item.id}>
+              {item.nom}
+            </option>
+          ))}
+        </Selecteur>
+        <Selecteur label="État" value={etat} onChange={(event) => setEtat(event.target.value)}>
+          <option value="">Tous</option>
+          {ETATS.map((valeur) => (
+            <option key={valeur} value={valeur}>
+              {libelle(valeur)}
+            </option>
+          ))}
+        </Selecteur>
+        <Champ
+          label="Recherche"
+          icone={<Search size={18} strokeWidth={1.5} />}
+          value={texte}
+          onChange={(event) => setTexte(event.target.value)}
+          placeholder="Nom de l’équipement"
+        />
+        <Bouton type="submit" variante="secondaire">
+          Filtrer
+        </Bouton>
       </form>
 
       {admin ? (
-        <form className="grid gap-3 rounded border border-slate-200 p-3 sm:grid-cols-2" onSubmit={ajouter}>
-          <h2 className="text-base font-semibold sm:col-span-2">Ajouter un équipement</h2>
-          <label className="block text-sm text-slate-700">
-            Nom
-            <input
-              className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-sm"
-              value={nom}
-              onChange={(event) => setNom(event.target.value)}
-              required
-            />
-          </label>
-          <label className="block text-sm text-slate-700">
-            Type
-            <input
-              className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-sm"
-              value={type}
-              onChange={(event) => setType(event.target.value)}
-              required
-            />
-          </label>
-          <label className="block text-sm text-slate-700">
-            Système
-            <select
-              className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-sm"
+        <Carte className="p-4">
+          <form className="grid gap-3 sm:grid-cols-2" onSubmit={ajouter}>
+            <h2 className="text-base font-medium text-texte sm:col-span-2">Ajouter un équipement</h2>
+            <Champ label="Nom" value={nom} onChange={(event) => setNom(event.target.value)} required />
+            <Champ label="Type" value={type} onChange={(event) => setType(event.target.value)} required />
+            <Selecteur
+              label="Système"
               value={systeme}
               onChange={(event) => setSysteme(event.target.value as Systeme)}
             >
               {SYSTEMES.map((valeur) => (
                 <option key={valeur} value={valeur}>
-                  {valeur}
+                  {libelle(valeur)}
                 </option>
               ))}
-            </select>
-          </label>
-          <label className="block text-sm text-slate-700">
-            Site
-            <select
-              className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-sm"
-              value={siteId}
-              onChange={(event) => setSiteId(event.target.value)}
-            >
+            </Selecteur>
+            <Selecteur label="Site" value={siteId} onChange={(event) => setSiteId(event.target.value)}>
               {SITES.map((item) => (
                 <option key={item.id} value={item.id}>
                   {item.nom}
                 </option>
               ))}
-            </select>
-          </label>
-          <label className="block text-sm text-slate-700">
-            Utilisateur (identifiant)
-            <input
-              className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-sm"
+            </Selecteur>
+            <Champ
+              label="Utilisateur (identifiant)"
               value={utilisateurId}
               onChange={(event) => setUtilisateurId(event.target.value)}
               placeholder="imane"
             />
-          </label>
-          <label className="block text-sm text-slate-700">
-            Emplacement
-            <input
-              className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-sm"
+            <Champ
+              label="Emplacement"
               value={emplacement}
               onChange={(event) => setEmplacement(event.target.value)}
             />
-          </label>
-          <div className="sm:col-span-2">
-            <button
-              type="submit"
-              className="rounded bg-slate-800 px-3 py-2 text-sm text-white disabled:opacity-60"
-              disabled={envoi}
-            >
-              {envoi ? "Ajout en cours…" : "Ajouter"}
-            </button>
-          </div>
-        </form>
+            <div className="sm:col-span-2">
+              <Bouton type="submit" variante="principal" disabled={envoi}>
+                {envoi ? "Ajout en cours…" : "Ajouter"}
+              </Bouton>
+            </div>
+          </form>
+        </Carte>
       ) : null}
 
-      <Tableau
-        vide="Aucun équipement."
-        lignes={equipements}
-        colonnes={[
-          {
-            cle: "id",
-            titre: "Identifiant",
-            rendu: (ligne) => (
-              <Link to={`/parc/${ligne.id}`} className="underline">
-                {ligne.id}
-              </Link>
-            ),
-          },
-          { cle: "nom", titre: "Nom", rendu: (ligne) => ligne.nom },
-          { cle: "type", titre: "Type", rendu: (ligne) => ligne.type },
-          { cle: "site", titre: "Site", rendu: (ligne) => ligne.site ?? "—" },
-          { cle: "utilisateur", titre: "Attribué à", rendu: (ligne) => ligne.utilisateur ?? "—" },
-          {
-            cle: "etat",
-            titre: "État",
-            rendu: (ligne) => <Badge texte={ligne.etat} ton={tonEtat(ligne.etat)} />,
-          },
-        ]}
-      />
+      {equipements.length === 0 ? (
+        <EtatVide icone={<Monitor size={20} strokeWidth={1.5} />} texte="Aucun équipement." />
+      ) : (
+        <Tableau
+          lignes={equipements}
+          colonnes={[
+            {
+              cle: "id",
+              titre: "Identifiant",
+              rendu: (ligne) => (
+                <Link to={`/parc/${ligne.id}`} className="text-accent">
+                  {ligne.id}
+                </Link>
+              ),
+            },
+            { cle: "nom", titre: "Nom", rendu: (ligne) => ligne.nom },
+            { cle: "type", titre: "Type", rendu: (ligne) => ligne.type },
+            { cle: "site", titre: "Site", rendu: (ligne) => ligne.site ?? "—" },
+            { cle: "utilisateur", titre: "Attribué à", rendu: (ligne) => ligne.utilisateur ?? "—" },
+            {
+              cle: "etat",
+              titre: "État",
+              rendu: (ligne) => <Badge texte={libelle(ligne.etat)} ton={tonEtat(ligne.etat)} />,
+            },
+          ]}
+        />
+      )}
     </section>
   );
 }

@@ -1,7 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { Search, Wrench } from "lucide-react";
 import { api, ErreurRequete } from "../../commun/api";
 import Badge from "../../commun/Badge";
+import Champ from "../../commun/Champ";
 import Chargement from "../../commun/Chargement";
+import EntetePage from "../../commun/EntetePage";
+import EtatVide from "../../commun/EtatVide";
 import MessageErreur from "../../commun/MessageErreur";
 import Tableau from "../../commun/Tableau";
 import type { UtilisateurSession } from "../../commun/types";
@@ -21,6 +25,7 @@ export default function PageTechnicien() {
   const [moi, setMoi] = useState<UtilisateurSession | null>(null);
   const [file, setFile] = useState<ResumeTicket[]>([]);
   const [fiche, setFiche] = useState<Fiche | null>(null);
+  const [recherche, setRecherche] = useState("");
   const [chargement, setChargement] = useState(true);
   const [erreur, setErreur] = useState("");
 
@@ -48,6 +53,14 @@ export default function PageTechnicien() {
     }
   }
 
+  const visibles = useMemo(() => {
+    const q = recherche.trim().toLowerCase();
+    if (!q) return file;
+    return file.filter(
+      (ticket) => ticket.numero.toLowerCase().includes(q) || ticket.titre.toLowerCase().includes(q),
+    );
+  }, [file, recherche]);
+
   if (chargement) {
     return <Chargement texte="Chargement de la file…" />;
   }
@@ -70,47 +83,57 @@ export default function PageTechnicien() {
   }
 
   return (
-    <section className="flex flex-col gap-4">
-      <h1 className="text-xl font-semibold">Espace technicien</h1>
-      <p className="text-sm text-slate-600">File triée par priorité, puis par échéance.</p>
-      {erreur ? <MessageErreur message={erreur} /> : null}
-      <Tableau
-        vide="Aucun ticket dans la file."
-        lignes={file}
-        colonnes={[
-          {
-            cle: "numero",
-            titre: "Numéro",
-            rendu: (ligne) => (
-              <button
-                type="button"
-                className="text-left text-sm underline"
-                onClick={() => void ouvrir(ligne.numero)}
-              >
-                {ligne.numero}
-              </button>
-            ),
-          },
-          { cle: "titre", titre: "Titre", rendu: (ligne) => ligne.titre },
-          {
-            cle: "priorite",
-            titre: "Priorité",
-            rendu: (ligne) => <Badge texte={ligne.priorite} ton={tonPriorite(ligne.priorite)} />,
-          },
-          {
-            cle: "statut",
-            titre: "Statut",
-            rendu: (ligne) => <Badge texte={LIBELLE_STATUT[ligne.statut]} ton={tonStatut(ligne.statut)} />,
-          },
-          {
-            cle: "categorie",
-            titre: "Catégorie",
-            rendu: (ligne) => LIBELLE_CATEGORIE[ligne.categorie],
-          },
-          { cle: "technicien", titre: "Technicien", rendu: (ligne) => nomPersonne(ligne.technicien) },
-          { cle: "echeance", titre: "Échéance", rendu: (ligne) => formaterDate(ligne.echeance) },
-        ]}
+    <section className="flex flex-col gap-6">
+      <EntetePage
+        titre="Espace technicien"
+        description="File triée par priorité, puis par échéance."
       />
+      {erreur ? <MessageErreur message={erreur} /> : null}
+      <div className="carte barre-filtres max-w-md">
+        <Champ
+          label="Recherche"
+          icone={<Search size={18} strokeWidth={1.5} />}
+          value={recherche}
+          onChange={(event) => setRecherche(event.target.value)}
+          placeholder="Numéro ou titre"
+        />
+      </div>
+      {visibles.length === 0 ? (
+        <EtatVide icone={<Wrench size={20} strokeWidth={1.5} />} texte="Aucun ticket dans la file." />
+      ) : (
+        <Tableau
+          lignes={visibles}
+          colonnes={[
+            {
+              cle: "numero",
+              titre: "Numéro",
+              rendu: (ligne) => (
+                <button type="button" className="text-accent" onClick={() => void ouvrir(ligne.numero)}>
+                  {ligne.numero}
+                </button>
+              ),
+            },
+            { cle: "titre", titre: "Titre", rendu: (ligne) => ligne.titre },
+            {
+              cle: "priorite",
+              titre: "Priorité",
+              rendu: (ligne) => <Badge texte={ligne.priorite} ton={tonPriorite(ligne.priorite)} />,
+            },
+            {
+              cle: "statut",
+              titre: "Statut",
+              rendu: (ligne) => <Badge texte={LIBELLE_STATUT[ligne.statut]} ton={tonStatut(ligne.statut)} />,
+            },
+            {
+              cle: "categorie",
+              titre: "Catégorie",
+              rendu: (ligne) => LIBELLE_CATEGORIE[ligne.categorie],
+            },
+            { cle: "technicien", titre: "Technicien", rendu: (ligne) => nomPersonne(ligne.technicien) },
+            { cle: "echeance", titre: "Échéance", rendu: (ligne) => formaterDate(ligne.echeance) },
+          ]}
+        />
+      )}
     </section>
   );
 }

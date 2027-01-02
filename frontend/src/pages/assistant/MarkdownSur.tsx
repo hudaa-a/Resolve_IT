@@ -21,7 +21,7 @@ function renduInline(texte: string, cle: string): ReactNode[] {
     }
     if (morceau.startsWith("`") && morceau.endsWith("`")) {
       return (
-        <code key={id} className="rounded bg-slate-100 px-1 text-[0.85em]">
+        <code key={id} className="rounded bg-surface-haute px-1 text-[0.9em] text-accent">
           {morceau.slice(1, -1)}
         </code>
       );
@@ -33,7 +33,7 @@ function renduInline(texte: string, cle: string): ReactNode[] {
         return <span key={id}>{lien[1]}</span>;
       }
       return (
-        <a key={id} href={href} className="text-slate-800 underline" rel="noreferrer">
+        <a key={id} href={href} className="text-accent underline" rel="noreferrer">
           {lien[1]}
         </a>
       );
@@ -46,26 +46,45 @@ export default function MarkdownSur({ texte }: { texte: string }) {
   const lignes = texte.split(/\r?\n/);
   const blocs: ReactNode[] = [];
   let liste: string[] = [];
+  let numerotee = false;
 
   function viderListe() {
     if (liste.length === 0) {
       return;
     }
     const items = liste;
+    const ordonnee = numerotee;
     liste = [];
+    numerotee = false;
+    const Liste = ordonnee ? "ol" : "ul";
     blocs.push(
-      <ul key={`ul-${blocs.length}`} className="my-2 list-disc pl-5">
+      <Liste
+        key={`l-${blocs.length}`}
+        className={`my-3 space-y-1 pl-5 ${ordonnee ? "list-decimal" : "list-disc"}`}
+      >
         {items.map((item, index) => (
           <li key={index}>{renduInline(item, `li-${blocs.length}-${index}`)}</li>
         ))}
-      </ul>,
+      </Liste>,
     );
   }
 
   for (const ligne of lignes) {
-    const item = ligne.match(/^\s*[-*]\s+(.*)$/);
-    if (item) {
-      liste.push(item[1]);
+    const puce = ligne.match(/^\s*[-*]\s+(.*)$/);
+    const numero = ligne.match(/^\s*\d+[.)]\s+(.*)$/);
+    if (puce) {
+      if (numerotee) {
+        viderListe();
+      }
+      liste.push(puce[1]);
+      continue;
+    }
+    if (numero) {
+      if (liste.length > 0 && !numerotee) {
+        viderListe();
+      }
+      numerotee = true;
+      liste.push(numero[1]);
       continue;
     }
     viderListe();
@@ -73,12 +92,12 @@ export default function MarkdownSur({ texte }: { texte: string }) {
       continue;
     }
     blocs.push(
-      <p key={`p-${blocs.length}`} className="my-1 whitespace-pre-wrap">
+      <p key={`p-${blocs.length}`} className="my-2 whitespace-pre-wrap">
         {renduInline(ligne, `p-${blocs.length}`)}
       </p>,
     );
   }
   viderListe();
 
-  return <div className="text-sm text-slate-800">{blocs}</div>;
+  return <div className="text-[15px] leading-7 text-texte">{blocs}</div>;
 }

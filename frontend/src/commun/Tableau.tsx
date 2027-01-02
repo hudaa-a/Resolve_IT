@@ -1,4 +1,6 @@
 import type { ReactNode } from "react";
+import EtatVide from "./EtatVide";
+import { Inbox } from "lucide-react";
 
 type Colonne<T> = {
   cle: string;
@@ -10,20 +12,26 @@ type Props<T> = {
   colonnes: Colonne<T>[];
   lignes: T[];
   vide?: string;
+  onLigne?: (ligne: T) => void;
 };
 
-export default function Tableau<T>({ colonnes, lignes, vide = "Aucun élément." }: Props<T>) {
+export default function Tableau<T>({
+  colonnes,
+  lignes,
+  vide = "Aucun élément.",
+  onLigne,
+}: Props<T>) {
   if (lignes.length === 0) {
-    return <p className="text-sm text-slate-600">{vide}</p>;
+    return <EtatVide icone={<Inbox size={20} strokeWidth={1.5} />} texte={vide} />;
   }
 
   return (
-    <div className="overflow-x-auto rounded border border-slate-200 bg-white">
-      <table className="min-w-full text-left text-sm">
-        <thead className="bg-slate-50 text-slate-600">
+    <div className="carte overflow-x-auto">
+      <table className="tableau min-w-full text-left text-[15px] text-texte">
+        <thead className="text-texte-sec">
           <tr>
             {colonnes.map((colonne) => (
-              <th key={colonne.cle} className="px-3 py-2 font-medium">
+              <th key={colonne.cle} className="px-4 py-3.5 font-medium">
                 {colonne.titre}
               </th>
             ))}
@@ -31,9 +39,13 @@ export default function Tableau<T>({ colonnes, lignes, vide = "Aucun élément."
         </thead>
         <tbody>
           {lignes.map((ligne, index) => (
-            <tr key={index} className="border-t border-slate-100">
+            <tr
+              key={index}
+              className={`border-t border-bordure ${onLigne ? "cursor-pointer hover:bg-surface-haute" : "hover:bg-surface-haute"}`}
+              onClick={onLigne ? () => onLigne(ligne) : undefined}
+            >
               {colonnes.map((colonne) => (
-                <td key={colonne.cle} className="px-3 py-2 align-top">
+                <td key={colonne.cle} className="px-4 py-3.5 align-middle">
                   {colonne.rendu(ligne)}
                 </td>
               ))}
