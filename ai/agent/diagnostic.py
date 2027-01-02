@@ -13,16 +13,24 @@ from ai.agent.etat import (
     appliquer_passages,
     charger_passages,
     citation_obligatoire,
+    demande_creation_ticket,
     demande_mot_de_passe,
+    demande_panne_ou_procedure,
     dernier_message_utilisateur,
+    essais_declares,
     est_demande_directe,
     est_question_seule_sur_panne,
     extraire_etat,
     formater_etat,
+    ids_equipements_parc,
     incident_meme_service_et_site,
+    inferer_impact,
+    procedure_declaree_en_echec,
+    service_pour_categorie,
+    veut_evaluer_et_preparer,
     veut_ouvrir_ou_signaler,
 )
-from ai.agent.synthese import parametres_creation, synthetiser_ticket
+from ai.agent.synthese import inferer_categorie, parametres_creation, synthetiser_ticket
 from ai.prompts import prompt_systeme
 from ai.rag.recherche import Passage
 from ai.schemas import ContexteUtilisateur
@@ -59,9 +67,14 @@ class DiagnosticMiddleware(AgentMiddleware):
             and not etat.get("procedure_id")
         ):
             passages = charger_passages(
-                etat.get("message_erreur") or etat.get("symptomes") or message,
+                etat.get("symptomes") or message,
                 etat.get("systeme"),
             )
+            if not passages and etat.get("message_erreur"):
+                passages = charger_passages(
+                    f"{etat.get('symptomes') or message} {etat['message_erreur']}",
+                    etat.get("systeme"),
+                )
             self.passages_tour.extend(passages)
             etat = appliquer_passages(etat, passages)
         if etat.get("phase") == "ticket" and not etat.get("synthese"):
@@ -116,6 +129,29 @@ class DiagnosticMiddleware(AgentMiddleware):
             consigne = f"{consigne}\n{self.contexte_parc}\n"
         message_utilisateur = dernier_message_utilisateur(request.state.get("messages") or [])
         incident_id = self._incident_du_tour(request, message_utilisateur)
+        if demande_panne_ou_procedure(message_utilisateur) or est_question_seule_sur_panne(
+            message_utilisateur
+        ):
+            consigne = (
+                f"{consigne}\nL'utilisateur demande si la panne est connue ou s'il doit suivre "
+                "une procédure. Vérifie les incidents. S'il n'y a pas d'incident correspondant, "
+                "donne la procédure documentée avec référence et version. N'appelle pas "
+                "enregistrer_ticket.\n"
+            )
+        elif veut_evaluer_et_preparer(message_utilisateur):
+            consigne = (
+                f"{consigne}\nL'utilisateur demande d'évaluer la priorité et de préparer le ticket. "
+                "Appelle evaluer_priorite, puis enregistrer_ticket. Si l'équipement n'est pas "
+                "attribué à l'utilisateur, rattache le ticket au service concerné.\n"
+            )
+        elif procedure_declaree_en_echec(message_utilisateur) and demande_creation_ticket(
+            message_utilisateur
+        ):
+            consigne = (
+                f"{consigne}\nL'utilisateur déclare avoir suivi la procédure sans succès et demande "
+                "un ticket. Prépare-le maintenant. N'invente aucune étape : indique que "
+                "l'utilisateur déclare avoir suivi la procédure documentée sans succès.\n"
+            )
         if incident_id and veut_ouvrir_ou_signaler(message_utilisateur):
             consigne = (
                 f"{consigne}\nIncident en cours {incident_id} sur le même service et le même site. "
@@ -154,10 +190,34 @@ class DiagnosticMiddleware(AgentMiddleware):
         messages = []
         for message in reponse.result:
             messages.append(
-                self._corriger_message(message, etat, incident_id, message_utilisateur)
+                self._corriger_message(
+                    message, etat, incident_id, message_utilisateur, request
+                )
             )
         reponse.result = messages
         return reponse
+
+    def _messages_du_tour(self, request) -> list:
+        messages = list(request.state.get("messages") or [])
+        debut = 0
+        for index, message in enumerate(messages):
+            if getattr(message, "type", None) == "human":
+                debut = index + 1
+        return messages[debut:]
+
+    def _outils_deja_appeles(self, request) -> set[str]:
+        noms: set[str] = set()
+        for message in self._messages_du_tour(request):
+            nom = getattr(message, "name", None)
+            if nom:
+                noms.add(str(nom))
+            for appel in getattr(message, "tool_calls", None) or []:
+                if appel.get("name"):
+                    noms.add(str(appel["name"]))
+        return noms
+
+    def _ecriture_deja_dans_le_tour(self, request) -> bool:
+        return "enregistrer_ticket" in self._outils_deja_appeles(request)
 
     def _corriger_message(
         self,
@@ -165,12 +225,19 @@ class DiagnosticMiddleware(AgentMiddleware):
         etat: dict[str, Any],
         incident_id: str | None = None,
         message_utilisateur: str = "",
+        request=None,
     ):
         if not isinstance(message, AIMessage):
             return message
         if message.tool_calls:
-            message = self._enrichir_ecriture(message, etat)
-        message = self._assurer_signalement(message, incident_id, message_utilisateur)
+            message = self._enrichir_ecriture(message, etat, message_utilisateur)
+        message = self._assurer_signalement(
+            message, incident_id, message_utilisateur, request
+        )
+        message = self._assurer_priorite_et_ticket(
+            message, etat, incident_id, message_utilisateur, request
+        )
+        message = self._bloquer_ticket_premature(message, message_utilisateur)
         texte = str(message.text or "").strip()
         if not texte:
             return message
@@ -225,8 +292,11 @@ class DiagnosticMiddleware(AgentMiddleware):
         message: AIMessage,
         incident_id: str | None,
         message_utilisateur: str,
+        request=None,
     ) -> AIMessage:
         if not incident_id or not veut_ouvrir_ou_signaler(message_utilisateur):
+            return message
+        if request is not None and self._ecriture_deja_dans_le_tour(request):
             return message
         appels = list(message.tool_calls or [])
         if appels and not any(appel.get("name") == "enregistrer_ticket" for appel in appels):
@@ -269,7 +339,157 @@ class DiagnosticMiddleware(AgentMiddleware):
             id=message.id,
         )
 
-    def _enrichir_ecriture(self, message: AIMessage, etat: dict[str, Any]) -> AIMessage:
+    def _categorie_du_tour(self, etat: dict[str, Any], message_utilisateur: str) -> str:
+        return (
+            etat.get("categorie")
+            or inferer_categorie(
+                " ".join(
+                    [
+                        message_utilisateur,
+                        str(etat.get("symptomes") or ""),
+                        str(etat.get("procedure_id") or ""),
+                    ]
+                )
+            )
+        )
+
+    def _rattacher_cible(
+        self,
+        args: dict[str, Any],
+        etat: dict[str, Any],
+        message_utilisateur: str,
+    ) -> dict[str, Any]:
+        categorie = self._categorie_du_tour(etat, message_utilisateur)
+        connus = ids_equipements_parc(self.contexte_parc)
+        equipement_id = str(args.get("equipement_id") or etat.get("equipement_id") or "").upper()
+        if equipement_id and connus and equipement_id not in connus:
+            args.pop("equipement_id", None)
+            equipement_id = ""
+        if not equipement_id:
+            service = args.get("service_id") or service_pour_categorie(categorie)
+            if service:
+                args["service_id"] = service
+        args.setdefault("categorie", categorie)
+        args.setdefault("impact", int(etat.get("impact") or inferer_impact(message_utilisateur)))
+        if procedure_declaree_en_echec(message_utilisateur):
+            args["essais_realises"] = essais_declares(etat.get("procedure_id"))
+        return args
+
+    def _bloquer_ticket_premature(
+        self, message: AIMessage, message_utilisateur: str
+    ) -> AIMessage:
+        if not (
+            demande_panne_ou_procedure(message_utilisateur)
+            or est_question_seule_sur_panne(message_utilisateur)
+        ):
+            return message
+        appels = [
+            appel
+            for appel in (message.tool_calls or [])
+            if not (
+                appel.get("name") == "enregistrer_ticket"
+                and (appel.get("args") or {}).get("operation") == "creer"
+            )
+        ]
+        if len(appels) == len(message.tool_calls or []):
+            return message
+        return AIMessage(content=message.content, tool_calls=appels, id=message.id)
+
+    def _assurer_priorite_et_ticket(
+        self,
+        message: AIMessage,
+        etat: dict[str, Any],
+        incident_id: str | None,
+        message_utilisateur: str,
+        request,
+    ) -> AIMessage:
+        if not self.mcp_disponible:
+            return message
+        if incident_id and veut_ouvrir_ou_signaler(message_utilisateur):
+            return message
+        besoin = veut_evaluer_et_preparer(message_utilisateur) or (
+            procedure_declaree_en_echec(message_utilisateur)
+            and demande_creation_ticket(message_utilisateur)
+        )
+        if not besoin:
+            return message
+        if request is not None and self._ecriture_deja_dans_le_tour(request):
+            return message
+        appels = list(message.tool_calls or [])
+        deja = self._outils_deja_appeles(request) if request is not None else set()
+        noms_appels = {appel.get("name") for appel in appels}
+        if "evaluer_priorite" not in deja and "evaluer_priorite" not in noms_appels:
+            if appels and "enregistrer_ticket" not in noms_appels:
+                return message
+            categorie = self._categorie_du_tour(etat, message_utilisateur)
+            args_priorite = {
+                "impact": int(etat.get("impact") or inferer_impact(message_utilisateur)),
+                "urgence": 2,
+                "categorie": categorie,
+            }
+            service = service_pour_categorie(categorie)
+            if service:
+                args_priorite["service_id"] = service
+            texte = str(message.text or "").strip() or (
+                "J'évalue la priorité, puis je préparerai le ticket."
+            )
+            return AIMessage(
+                content=texte,
+                tool_calls=[
+                    {
+                        "name": "evaluer_priorite",
+                        "args": args_priorite,
+                        "id": "evaluer-priorite",
+                    }
+                ],
+                id=message.id,
+            )
+        if any(appel.get("name") == "enregistrer_ticket" for appel in appels):
+            nouveaux = []
+            change = False
+            for appel in appels:
+                if appel.get("name") != "enregistrer_ticket":
+                    nouveaux.append(appel)
+                    continue
+                args = self._rattacher_cible(
+                    dict(appel.get("args") or {}), etat, message_utilisateur
+                )
+                nouveaux.append({**appel, "args": args})
+                change = True
+            if not change:
+                return message
+            return AIMessage(content=message.content, tool_calls=nouveaux, id=message.id)
+        if appels:
+            return message
+        categorie = self._categorie_du_tour(etat, message_utilisateur)
+        args = {
+            "operation": "creer",
+            "titre": (etat.get("titre") or etat.get("symptomes") or message_utilisateur)[:80],
+            "description": etat.get("symptomes") or message_utilisateur,
+            "categorie": categorie,
+            "impact": int(etat.get("impact") or inferer_impact(message_utilisateur)),
+            "urgence": 2,
+            "symptomes": etat.get("symptomes") or message_utilisateur,
+        }
+        args = self._rattacher_cible(args, etat, message_utilisateur)
+        if etat.get("equipement_id"):
+            args.setdefault("equipement_id", etat["equipement_id"])
+            args = self._rattacher_cible(args, etat, message_utilisateur)
+        texte = str(message.text or "").strip() or (
+            "Je prépare le ticket. Merci de confirmer avant l'enregistrement."
+        )
+        return AIMessage(
+            content=texte,
+            tool_calls=[{"name": "enregistrer_ticket", "args": args, "id": "creer-ticket"}],
+            id=message.id,
+        )
+
+    def _enrichir_ecriture(
+        self,
+        message: AIMessage,
+        etat: dict[str, Any],
+        message_utilisateur: str = "",
+    ) -> AIMessage:
         nouveaux = []
         change = False
         for appel in message.tool_calls:
@@ -285,6 +505,7 @@ class DiagnosticMiddleware(AgentMiddleware):
                     profil=f"{self.ctx.nom}, rôle {self.ctx.role}, site {self.ctx.site}",
                 )
                 args = parametres_creation(synthese, etat, args)
+                args = self._rattacher_cible(args, etat, message_utilisateur)
                 change = True
             if operation == "rouvrir":
                 from datetime import datetime, timezone

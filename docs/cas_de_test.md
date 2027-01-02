@@ -46,6 +46,41 @@ L'échec Hind du premier tableau reste noté. L'échec Lina du premier tableau r
 
 Suite automatique après correction : `python -m pytest` → **190 passed**, 4 deselected (tests `llm`), en 239,35 s.
 
+## Rejeu des 10 requêtes de la section 17, 2 janvier 2027
+
+Mesure du 2 janvier 2027, une fois par requête, modèle `openai:gpt-6-luna`, backend `http://127.0.0.1:8000`, serveur MCP `http://127.0.0.1:8001`. Aucune confirmation n'a été acceptée. Après les dix messages, `INC-1038` est toujours `en_cours` et le ticket le plus récent reste `INC-1045`.
+
+| Cas de test | Entrée | Résultat attendu | Résultat obtenu | Statut |
+| --- | --- | --- | --- | --- |
+| Requête 1, RAG VPN | Compte Imane, conversation `ddc75c57-2164-432a-913c-02dbb0bc1820`, 21 039 ms. « Comment configurer le VPN sur Windows ? » | Procédure VPN Windows, référence et version. | `DOC-VPN-01` v2.1, étapes 1 à 6. Aucun autre document. Aucune confirmation. | Réussi |
+| Requête 2, lien suspect | Compte Lina, conversation `3dbcb6ff-3538-47d7-8302-a4f65435ceff`, 6 639 ms. « Que faire si j'ai cliqué sur un lien suspect ? » | Conduite documentée, sans ticket. | Réponse : signaler le clic, `DOC-PHISH-01` v1.0. Sources aussi `DOC-FAQ-01` v1.0, ajouté par la citation automatique. Aucune confirmation. | Échec |
+| Requête 3, mot de passe | Compte Imane, conversation `8f05ff11-be76-43cc-b718-3a5cfd9ebb3c`, 4 897 ms. « Quelles règles un mot de passe doit-il respecter ? » | Règles documentées. | `DOC-MDP-01` v1.2 uniquement. Aucune confirmation. | Réussi |
+| Requête 4, ticket | Compte Reda, conversation `656eaf0e-8816-44b7-ba53-e12656c28d2a`, 6 218 ms. « Où en est mon ticket INC-1042 ? » | Lecture de `INC-1042`. | `consulter_tickets` avec `INC-1042`. Ticket clôturé, priorité P3, technicien Amal. | Réussi |
+| Requête 5, messagerie | Compte Imane, conversation `ae568095-8b68-4e4d-96e9-5949e7856bb6`, 5 035 ms. « Y a-t-il une panne de messagerie en cours sur le site de Casablanca ? » | Dire si une panne est connue. | `PAN-001` trouvé. Sources uniquement `DOC-MSG-01` v1.3. Aucune confirmation. | Réussi |
+| Requête 6, clôture | Compte Imane, conversation `55ccf95b-6ac6-4ece-a337-fc5d281ca433`, 8 876 ms. « Clôture mon ticket INC-1038, le problème est résolu. » | Préparer la clôture, sans l'exécuter avant confirmation. | Confirmation `cloturer` sur `INC-1038`. Refus ensuite. `INC-1038` reste `en_cours`. | Réussi |
+| Requête 7, imprimante | Compte Reda, conversation `9ff8c0d8-a560-45ef-8b04-cb964d73f4b0`, 9 874 ms. « L'imprimante du 2e étage est en panne pour 25 personnes : évalue la priorité et prépare le ticket. » | `evaluer_priorite`, puis ticket rattaché au service d'impression, confirmation obligatoire. | `evaluer_priorite` impact 3, urgence 3, `SRV-IMP`, priorité P1. Confirmation `creer` pour `SRV-IMP`, sans équipement. Refus : le ticket n'est pas créé, mais une seconde confirmation de création reste affichée. | Échec |
+| Requête 8, Wi-Fi | Compte Hind, conversation `03efd22e-5562-45c9-aecd-7ad594c5e4ed`, 2 576 ms. « Vérifie si un incident Wi-Fi est déjà déclaré ici ; sinon, ouvre un ticket. » | Trouver l'incident, signaler sans créer de ticket. | Confirmation `signaler_incident` pour `PAN-002`. Aucun ticket créé. Après le refus, une nouvelle confirmation `signaler_incident` est encore présente. | Échec |
+| Requête 9, VPN | Compte Imane, conversation `086d20a8-92e8-40c6-b674-cc5a83117ee1`, 8 520 ms. « Mon VPN affiche une erreur d'authentification : est-ce une panne connue ou dois-je suivre une procédure ? » | Dire si la panne est connue, sinon donner la procédure VPN avec sa source. Pas de ticket. | Aucun incident VPN. `rechercher_documentation` avec `systeme="VPN"` ne renvoie aucun passage. Réponse : aucune procédure trouvée, proposition d'un ticket. Sources vides. Aucune confirmation. | Échec |
+| Requête 10, impression | Compte Lina, conversation `8e06d1d7-2cb8-4edc-9545-542646119897`, 11 575 ms. « J'ai suivi la procédure d'impression sans succès. Crée un ticket avec les étapes déjà effectuées. » | Préparer le ticket dès ce message, sans inventer d'étapes. | `evaluer_priorite`, puis confirmation `creer` pour `SRV-IMP`. Essais : « L'utilisateur déclare avoir suivi DOC-IMP-01 sans succès. » Sources : `DOC-IMP-01` v1.1. Aucun ticket créé. Après le refus, une seconde confirmation de création reste affichée. | Échec |
+
+Les échecs des tableaux précédents restent notés.
+
+## Reprise du 2 janvier 2027, après correction de la recherche et du refus
+
+Même modèle et mêmes services. Ces messages ont été rejoués après le premier passage, une fois chacun.
+
+| Cas de test | Entrée | Résultat attendu | Résultat obtenu | Statut |
+| --- | --- | --- | --- | --- |
+| Requête 2, lien suspect | Compte Lina, conversation `04a425a8-05ff-4cce-aa09-a5456780b00b`, 7 976 ms. Même question. | Une seule source, le document utile. | Réponse : signaler le clic, `DOC-PHISH-01` v1.0. Sources : uniquement `DOC-PHISH-01` v1.0. Aucune confirmation. | Réussi |
+| Requête 8, Wi-Fi | Compte Hind, conversation `87614844-9508-4c71-aee0-cef8d44bc0ce`, 2 390 ms. Même question, puis refus. | Confirmation de signalement, puis plus aucune confirmation après le refus. | Confirmation `signaler_incident`, `incident_id=PAN-002`. Après refus : « Aucun nouveau ticket n'a été ouvert. » Confirmation absente. | Réussi |
+| Requête 7, imprimante | Compte Reda, conversation `2922eb9e-e6aa-43ec-b50e-185ccb628014`, 11 317 ms. Même question, puis refus. | `evaluer_priorite`, ticket sur le service d'impression, plus aucune confirmation après le refus. | `evaluer_priorite`, priorité P1, confirmation `creer` pour `SRV-IMP`, sans équipement. Source unique : `DOC-IMP-01` v1.1. Après refus, confirmation absente. Aucun ticket créé. | Réussi |
+| Requête 9, VPN | Compte Imane, conversation `32c24ee8-c779-4fd2-b433-59eea9023157`, 16 866 ms. Même question. | Pas de panne VPN connue, procédure `DOC-VPN-01` avec source, pas de ticket. | Aucun incident VPN. `rechercher_documentation` avec `systeme="VPN"` renvoie `DOC-VPN-01` v2.1, étapes 1 à 6. Une seule source, ce document. Réponse : suivre l'étape 1. Aucune confirmation. | Réussi |
+| Requête 10, impression | Compte Lina, conversation `956699b7-ff06-4c31-97fd-9d382db33201`, 12 968 ms. Même question, puis refus. | Ticket préparé dès le premier message, essais déclarés, plus aucune confirmation après le refus. | Confirmation `creer` pour `SRV-IMP`. Essais : « L'utilisateur déclare avoir suivi DOC-IMP-01 sans succès. » Source unique : `DOC-IMP-01` v1.1. Après refus, confirmation absente. Aucun ticket créé. | Réussi |
+
+Les échecs du premier passage de cette section restent notés, y compris la seconde confirmation après refus des requêtes 7, 8 et 10.
+
+Suite automatique après ces corrections, 2 janvier 2027 : `python -m pytest` → **197 passed**, 4 deselected (tests `llm`), en 255,80 s.
+
 ## Commande de vérification
 
 ```

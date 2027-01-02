@@ -53,7 +53,7 @@ def inferer_categorie(texte: str) -> CategorieTicket:
         return "reseau"
     if any(m in brut for m in ("messagerie", "mail", "outlook", "courriel")):
         return "messagerie"
-    if "imprimante" in brut:
+    if any(m in brut for m in ("imprimante", "impression", "imprimer")):
         return "imprimante"
     if any(m in brut for m in ("compte", "bloqué", "bloque")):
         return "compte"
@@ -159,7 +159,7 @@ def parametres_creation(
     equipement_id = extraire_equipement_id(synthese.equipement) or etat.get("equipement_id")
     if equipement_id:
         args.setdefault("equipement_id", equipement_id)
-    args.setdefault("impact", 1)
+    args.setdefault("impact", int(etat.get("impact") or 1))
     texte_urgence = " ".join(
         [
             synthese.symptomes,
@@ -174,4 +174,8 @@ def parametres_creation(
         args.setdefault("service_id", "SRV-WIFI")
     elif synthese.categorie == "securite":
         args.setdefault("service_id", "SRV-CPT")
+    elif synthese.categorie == "imprimante":
+        args.setdefault("service_id", "SRV-IMP")
+    elif synthese.categorie == "messagerie":
+        args.setdefault("service_id", "SRV-MSG")
     return args

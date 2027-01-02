@@ -82,7 +82,7 @@ export default function App() {
   }
 
   const assistant = location.pathname === "/assistant";
-  const marge = replie ? "lg:pl-[72px]" : "lg:pl-[264px]";
+  const marge = replie ? "lg:pl-[104px]" : "lg:pl-[296px]";
 
   return (
     <ConversationsProvider>
@@ -99,7 +99,7 @@ export default function App() {
         />
         <main
           className={`relative z-10 min-h-0 min-w-0 flex-1 ${marge} ${
-            assistant ? "flex flex-col" : "overflow-y-auto px-4 py-6 lg:px-8"
+            assistant ? "flex flex-col" : "overflow-y-auto px-4 py-6 lg:pr-8"
           }`}
         >
           <div className={assistant ? "flex min-h-0 flex-1 flex-col" : "mx-auto w-full max-w-[1200px]"}>
