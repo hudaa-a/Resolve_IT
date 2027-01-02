@@ -1,39 +1,33 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { Link } from "react-router-dom";
+import {
+  ArrowUp,
+  CheckCircle2,
+  FileText,
+  Printer,
+  Shield,
+  Ticket,
+  Wifi,
+  XCircle,
+} from "lucide-react";
 import { api, ErreurRequete } from "../../commun/api";
+import ArcLumineux from "../../commun/ArcLumineux";
+import Avatar from "../../commun/Avatar";
+import Bouton from "../../commun/Bouton";
+import Carte from "../../commun/Carte";
 import Chargement from "../../commun/Chargement";
+import {
+  useConversations,
+  type ConversationDetail,
+} from "../../commun/ConversationsContexte";
 import MessageErreur from "../../commun/MessageErreur";
-import type { AppelOutil, Confirmation, ReponseAgent, Source } from "../../commun/types";
+import type { AppelOutil, ReponseAgent, Source, UtilisateurSession } from "../../commun/types";
 import MarkdownSur from "./MarkdownSur";
 
-type ConversationResume = {
-  id: string;
-  cree_le: string;
-  apercu: string;
-};
-
-type MessageFil = {
-  id: number;
-  role: string;
-  contenu: string;
-  sources: Source[];
-  outils: AppelOutil[];
-  confirmation: Confirmation | null;
-  ticket_numero: string | null;
-  cree_le: string;
-};
-
-type ConversationDetail = {
-  id: string;
-  cree_le: string;
-  messages: MessageFil[];
-  confirmation: Confirmation | null;
-};
-
 const EXEMPLES = [
-  "Mon VPN Windows ne se connecte plus.",
-  "Où en est mon ticket INC-1038 ?",
-  "L'imprimante du 2e étage ne répond pas.",
+  { texte: "Mon VPN Windows ne se connecte plus.", icone: Wifi },
+  { texte: "Où en est mon ticket INC-1038 ?", icone: Ticket },
+  { texte: "L'imprimante du 2e étage ne répond pas.", icone: Printer },
 ];
 
 function messageErreur(err: unknown): string {
@@ -44,21 +38,37 @@ function messageErreur(err: unknown): string {
 }
 
 function Sources({ sources }: { sources: Source[] }) {
+  const [ouverte, setOuverte] = useState<number | null>(null);
   if (sources.length === 0) {
     return null;
   }
   return (
-    <div className="mt-2 space-y-2">
-      <p className="text-xs font-medium text-slate-600">Sources</p>
-      {sources.map((source, index) => (
-        <article key={`${source.document_id}-${index}`} className="rounded border border-slate-200 bg-slate-50 p-2">
-          <p className="text-sm font-medium text-slate-800">
-            {source.titre} · version {source.version}
+    <div className="mt-4 flex flex-col gap-2">
+      <div className="flex flex-wrap gap-2">
+        {sources.map((source, index) => (
+          <button
+            key={`${source.document_id}-${index}`}
+            type="button"
+            className="inline-flex items-center gap-2 rounded-full border border-bordure bg-surface-haute px-3 py-1 text-xs text-texte"
+            onClick={() => setOuverte(ouverte === index ? null : index)}
+          >
+            <FileText size={14} strokeWidth={1.5} />
+            {source.titre}
+          </button>
+        ))}
+      </div>
+      {ouverte !== null && sources[ouverte] ? (
+        <Carte className="p-3">
+          <p className="text-sm text-texte">
+            {sources[ouverte].titre} · version {sources[ouverte].version}
           </p>
-          {source.etape ? <p className="text-xs text-slate-600">{source.etape}</p> : null}
-          <p className="mt-1 text-xs text-slate-700">{source.extrait}</p>
-        </article>
-      ))}
+          <p className="mt-1 text-xs text-texte-sec">{sources[ouverte].document_id}</p>
+          {sources[ouverte].etape ? (
+            <p className="mt-1 text-xs text-texte-sec">{sources[ouverte].etape}</p>
+          ) : null}
+          <p className="mt-2 text-sm text-texte-sec">{sources[ouverte].extrait}</p>
+        </Carte>
+      ) : null}
     </div>
   );
 }
@@ -68,15 +78,18 @@ function Outils({ outils }: { outils: AppelOutil[] }) {
     return null;
   }
   return (
-    <details className="mt-2 rounded border border-slate-200 bg-white p-2">
-      <summary className="cursor-pointer text-xs font-medium text-slate-600">
-        Outils appelés ({outils.length})
-      </summary>
+    <details className="mt-3 text-xs text-texte-sec">
+      <summary className="cursor-pointer">Outils appelés ({outils.length})</summary>
       <ul className="mt-2 space-y-2">
         {outils.map((outil, index) => (
-          <li key={`${outil.nom}-${index}`} className="text-xs text-slate-700">
-            <p className="font-medium">
-              {outil.nom} · {outil.duree_ms} ms · {outil.succes ? "succès" : "échec"}
+          <li key={`${outil.nom}-${index}`} className="flex flex-col gap-1">
+            <p className="flex items-center gap-2 text-texte">
+              {outil.succes ? (
+                <CheckCircle2 size={14} strokeWidth={1.5} className="text-succes" />
+              ) : (
+                <XCircle size={14} strokeWidth={1.5} className="text-danger" />
+              )}
+              {outil.nom} · {outil.duree_ms} ms
             </p>
             <p>Paramètres : {JSON.stringify(outil.parametres)}</p>
             <p>Résultat : {outil.resultat}</p>
@@ -87,52 +100,44 @@ function Outils({ outils }: { outils: AppelOutil[] }) {
   );
 }
 
-export default function PageAssistant() {
-  const [conversations, setConversations] = useState<ConversationResume[]>([]);
-  const [conversation, setConversation] = useState<ConversationDetail | null>(null);
+type Props = {
+  utilisateur: UtilisateurSession;
+};
+
+export default function PageAssistant({ utilisateur }: Props) {
+  const {
+    conversation,
+    chargementFil,
+    erreur,
+    setErreur,
+    setConversation,
+    chargerListe,
+    ouvrir,
+  } = useConversations();
   const [texte, setTexte] = useState("");
-  const [erreur, setErreur] = useState("");
-  const [chargementListe, setChargementListe] = useState(true);
-  const [chargementFil, setChargementFil] = useState(false);
   const [envoi, setEnvoi] = useState(false);
   const [confirmationDesactivee, setConfirmationDesactivee] = useState(false);
-
-  async function chargerListe() {
-    const liste = await api<ConversationResume[]>("/api/conversations");
-    setConversations(liste);
-  }
-
-  async function ouvrir(id: string) {
-    setChargementFil(true);
-    setErreur("");
-    setConfirmationDesactivee(false);
-    try {
-      const detail = await api<ConversationDetail>(`/api/conversations/${id}`);
-      setConversation(detail);
-    } catch (err) {
-      setErreur(messageErreur(err));
-    } finally {
-      setChargementFil(false);
-    }
-  }
+  const [messageLocal, setMessageLocal] = useState<string | null>(null);
+  const filRef = useRef<HTMLDivElement>(null);
+  const zoneRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
-    chargerListe()
-      .catch((err) => setErreur(messageErreur(err)))
-      .finally(() => setChargementListe(false));
-  }, []);
+    setConfirmationDesactivee(false);
+    setMessageLocal(null);
+  }, [conversation?.id]);
 
-  async function nouvelleConversation() {
-    setErreur("");
-    try {
-      const creee = await api<ConversationDetail>("/api/conversations", { method: "POST" });
-      await chargerListe();
-      setConversation({ ...creee, messages: creee.messages ?? [], confirmation: null });
-      setConfirmationDesactivee(false);
-    } catch (err) {
-      setErreur(messageErreur(err));
+  useEffect(() => {
+    filRef.current?.scrollTo({ top: filRef.current.scrollHeight });
+  }, [conversation?.messages, messageLocal, envoi]);
+
+  useEffect(() => {
+    const zone = zoneRef.current;
+    if (!zone) {
+      return;
     }
-  }
+    zone.style.height = "auto";
+    zone.style.height = `${Math.min(zone.scrollHeight, 160)}px`;
+  }, [texte]);
 
   async function envoyer(event?: FormEvent) {
     event?.preventDefault();
@@ -142,23 +147,35 @@ export default function PageAssistant() {
     }
     setErreur("");
     setEnvoi(true);
+    setTexte("");
+    setMessageLocal(message);
     try {
       let id = conversation?.id;
       if (!id) {
         const creee = await api<ConversationDetail>("/api/conversations", { method: "POST" });
         id = creee.id;
+        setConversation({ ...creee, messages: creee.messages ?? [], confirmation: null });
       }
       await api<ReponseAgent>(`/api/conversations/${id}/messages`, {
         method: "POST",
         body: JSON.stringify({ message }),
       });
-      setTexte("");
       await chargerListe();
       await ouvrir(id);
+      setMessageLocal(null);
     } catch (err) {
       setErreur(messageErreur(err));
+      setTexte(message);
+      setMessageLocal(null);
     } finally {
       setEnvoi(false);
+    }
+  }
+
+  function surTouche(event: KeyboardEvent<HTMLTextAreaElement>) {
+    if (event.key === "Enter" && !event.shiftKey) {
+      event.preventDefault();
+      void envoyer();
     }
   }
 
@@ -188,157 +205,158 @@ export default function PageAssistant() {
   }
 
   const confirmation = conversation?.confirmation ?? null;
+  const messages = conversation?.messages ?? [];
+  const vide = messages.length === 0 && !messageLocal;
 
   return (
-    <section className="flex flex-col gap-4">
-      <div>
-        <h1 className="text-xl font-semibold">Assistant</h1>
-        <p className="mt-1 text-sm text-slate-600">
-          Décrivez la panne. L’assistant s’appuie sur les procédures documentées, puis propose un
-          ticket si besoin.
-        </p>
-        <p className="mt-2 rounded border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
-          N’écrivez jamais votre mot de passe dans ce chat. L’assistant ne vous le demandera pas.
-        </p>
-      </div>
+    <section className="relative flex min-h-0 flex-1 flex-col">
+      {erreur ? (
+        <div className="px-4 pt-3">
+          <MessageErreur message={erreur} />
+        </div>
+      ) : null}
 
-      {erreur ? <MessageErreur message={erreur} /> : null}
+      <div
+        ref={filRef}
+        className={`fil-assistant min-h-0 flex-1 px-4 ${vide ? "overflow-hidden py-4" : "overflow-y-auto py-6"}`}
+      >
+        {chargementFil ? <Chargement texte="Chargement de la conversation…" /> : null}
 
-      <div className="flex flex-col gap-4 md:flex-row">
-        <aside className="md:w-56">
-          <button
-            type="button"
-            className="w-full rounded bg-slate-800 px-3 py-2 text-sm text-white"
-            onClick={nouvelleConversation}
-          >
-            Nouvelle conversation
-          </button>
-          <div className="mt-3 space-y-1">
-            {chargementListe ? <Chargement texte="Chargement des conversations…" /> : null}
-            {!chargementListe && conversations.length === 0 ? (
-              <p className="text-sm text-slate-600">Aucune conversation.</p>
-            ) : null}
-            {conversations.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                className={`block w-full rounded px-2 py-2 text-left text-sm ${
-                  conversation?.id === item.id ? "bg-slate-800 text-white" : "hover:bg-slate-100"
-                }`}
-                onClick={() => ouvrir(item.id)}
-              >
-                <span className="block truncate">{item.apercu || "Conversation vide"}</span>
-              </button>
-            ))}
+        {vide && !chargementFil ? (
+          <div className="mx-auto flex h-full w-full max-w-[760px] flex-col items-center justify-center gap-6 text-center">
+            <div className="relative flex h-[220px] w-full items-center justify-center overflow-hidden">
+              <div className="pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2">
+                <ArcLumineux variante="assistant" />
+              </div>
+              <div className="relative z-10 flex flex-col items-center gap-3 px-4">
+                <p className="text-xs tracking-[0.28em] text-accent uppercase">Assistant</p>
+                <h1 className="titre-ambiance max-w-xl pl-[0.14em]">Bonjour {utilisateur.nom}</h1>
+                <p className="text-[15px] text-texte-sec">Quel est le problème ?</p>
+              </div>
+            </div>
+            <div className="grid w-full gap-3 sm:grid-cols-3">
+              {EXEMPLES.map((exemple) => {
+                const Icone = exemple.icone;
+                return (
+                  <button
+                    key={exemple.texte}
+                    type="button"
+                    className="carte-lueur carte-survol flex flex-col items-start gap-3 p-4 text-left"
+                    onClick={() => setTexte(exemple.texte)}
+                  >
+                    <Icone size={18} strokeWidth={1.5} className="text-accent" />
+                    <span className="text-sm text-texte">{exemple.texte}</span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
-        </aside>
-
-        <div className="min-w-0 flex-1">
-          {chargementFil ? <Chargement texte="Chargement de la conversation…" /> : null}
-
-          <div className="space-y-3">
-            {(conversation?.messages ?? []).map((message) => (
-              <article
-                key={message.id}
-                className={`rounded border p-3 ${
-                  message.role === "assistant"
-                    ? "border-slate-200 bg-slate-50"
-                    : "border-slate-200 bg-white"
-                }`}
-              >
-                <p className="mb-1 text-xs font-medium text-slate-500">
-                  {message.role === "assistant" ? "Assistant" : "Vous"}
-                </p>
-                {message.role === "assistant" ? (
-                  <MarkdownSur texte={message.contenu} />
-                ) : (
-                  <p className="whitespace-pre-wrap text-sm text-slate-800">{message.contenu}</p>
-                )}
-                {message.role === "assistant" ? (
-                  <>
+        ) : (
+          <div className="mx-auto flex w-full max-w-[760px] flex-col gap-6">
+            {messages.map((message) => {
+              const assistant = message.role === "assistant";
+              if (!assistant) {
+                return (
+                  <article key={message.id} className="flex justify-end">
+                    <div className="max-w-[80%] rounded-2xl bg-surface-haute px-4 py-3 text-[15px] text-texte">
+                      <p className="whitespace-pre-wrap">{message.contenu}</p>
+                    </div>
+                  </article>
+                );
+              }
+              return (
+                <article key={message.id} className="flex gap-3">
+                  <Avatar nom="ResolvIT" taille="sm" />
+                  <div className="min-w-0 flex-1">
+                    <MarkdownSur texte={message.contenu} />
                     <Sources sources={message.sources} />
                     <Outils outils={message.outils} />
                     {message.ticket_numero ? (
-                      <p className="mt-2 text-sm">
-                        <Link to="/tickets" className="text-slate-800 underline">
-                          Voir le ticket {message.ticket_numero}
+                      <Carte className="mt-3 p-3">
+                        <p className="text-sm text-texte">Ticket créé</p>
+                        <Link to="/tickets" className="text-accent">
+                          {message.ticket_numero}
                         </Link>
-                      </p>
+                      </Carte>
                     ) : null}
-                  </>
-                ) : null}
+                  </div>
+                </article>
+              );
+            })}
+
+            {messageLocal ? (
+              <article className="flex justify-end">
+                <div className="max-w-[80%] rounded-2xl bg-surface-haute px-4 py-3 text-[15px] text-texte">
+                  <p className="whitespace-pre-wrap">{messageLocal}</p>
+                </div>
               </article>
-            ))}
-          </div>
+            ) : null}
 
-          {confirmation ? (
-            <div className="mt-3 rounded border border-slate-300 bg-white p-3">
-              <p className="text-sm font-medium text-slate-900">Confirmation demandée</p>
-              <p className="mt-1 text-sm text-slate-700">{confirmation.resume}</p>
-              <div className="mt-3 flex flex-col gap-2 sm:flex-row">
-                <button
-                  type="button"
-                  className="rounded bg-slate-800 px-3 py-2 text-sm text-white disabled:opacity-60"
-                  disabled={confirmationDesactivee || envoi}
-                  onClick={() => repondreConfirmation(true)}
-                >
-                  Confirmer
-                </button>
-                <button
-                  type="button"
-                  className="rounded border border-slate-300 px-3 py-2 text-sm disabled:opacity-60"
-                  disabled={confirmationDesactivee || envoi}
-                  onClick={() => repondreConfirmation(false)}
-                >
-                  Annuler
-                </button>
+            {envoi ? (
+              <div className="flex items-center gap-3">
+                <Avatar nom="ResolvIT" taille="sm" />
+                <div className="points-attente" aria-label="L'assistant prépare une réponse">
+                  <span />
+                  <span />
+                  <span />
+                </div>
               </div>
-            </div>
-          ) : null}
+            ) : null}
 
-          {envoi ? (
-            <div className="mt-3">
-              <Chargement texte="L'assistant prépare une réponse…" />
-            </div>
-          ) : null}
-
-          <div className="mt-4">
-            <p className="text-xs font-medium text-slate-600">Exemples de questions</p>
-            <div className="mt-2 flex flex-col gap-2">
-              {EXEMPLES.map((exemple) => (
-                <button
-                  key={exemple}
-                  type="button"
-                  className="rounded border border-slate-200 px-3 py-2 text-left text-sm text-slate-700 hover:bg-slate-50"
-                  onClick={() => setTexte(exemple)}
-                >
-                  {exemple}
-                </button>
-              ))}
-            </div>
+            {confirmation ? (
+              <Carte className="border-accent/50 p-4">
+                <p className="flex items-center gap-2 text-sm font-medium text-accent">
+                  <Shield size={18} strokeWidth={1.5} />
+                  Confirmation demandée
+                </p>
+                <p className="mt-2 text-[15px] text-texte">{confirmation.resume}</p>
+                <div className="mt-4 flex flex-col gap-2 sm:flex-row">
+                  <Bouton
+                    variante="secondaire"
+                    disabled={confirmationDesactivee || envoi}
+                    onClick={() => repondreConfirmation(false)}
+                  >
+                    Annuler
+                  </Bouton>
+                  <Bouton
+                    variante="principal"
+                    disabled={confirmationDesactivee || envoi}
+                    onClick={() => repondreConfirmation(true)}
+                  >
+                    Confirmer
+                  </Bouton>
+                </div>
+              </Carte>
+            ) : null}
           </div>
-
-          <form className="mt-3" onSubmit={envoyer}>
-            <label className="block text-sm text-slate-700">
-              Votre message
-              <textarea
-                className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-sm"
-                rows={3}
-                value={texte}
-                onChange={(event) => setTexte(event.target.value)}
-                disabled={envoi}
-              />
-            </label>
-            <button
-              type="submit"
-              className="mt-2 rounded bg-slate-800 px-3 py-2 text-sm text-white disabled:opacity-60"
-              disabled={envoi || !texte.trim()}
-            >
-              Envoyer
-            </button>
-          </form>
-        </div>
+        )}
       </div>
+
+      <form className="px-4 py-3" onSubmit={envoyer}>
+        <div className="mx-auto flex w-full max-w-[760px] items-end gap-2 rounded-[28px] border border-bordure bg-surface px-3 py-2">
+          <textarea
+            ref={zoneRef}
+            className="max-h-40 min-h-10 flex-1 resize-none bg-transparent py-2 text-[15px] text-texte outline-none"
+            rows={1}
+            value={texte}
+            placeholder="Décrivez le problème"
+            onChange={(event) => setTexte(event.target.value)}
+            onKeyDown={surTouche}
+            disabled={envoi}
+          />
+          <button
+            type="submit"
+            className="mb-1 flex h-9 w-9 items-center justify-center rounded-full bg-accent text-fond disabled:opacity-40"
+            disabled={envoi || !texte.trim()}
+            aria-label="Envoyer"
+          >
+            <ArrowUp size={18} strokeWidth={1.5} />
+          </button>
+        </div>
+        <p className="mx-auto mt-2 max-w-[760px] text-center text-xs text-texte-sec">
+          N’écrivez jamais votre mot de passe dans ce chat. L’assistant ne vous le demandera pas.
+        </p>
+      </form>
     </section>
   );
 }

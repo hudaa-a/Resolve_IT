@@ -1,8 +1,17 @@
 import { useEffect, useState, type FormEvent } from "react";
+import { AlertTriangle } from "lucide-react";
 import { api, ErreurRequete } from "../../commun/api";
 import Badge from "../../commun/Badge";
+import Bouton from "../../commun/Bouton";
+import Carte from "../../commun/Carte";
+import Champ from "../../commun/Champ";
 import Chargement from "../../commun/Chargement";
+import { formaterDate } from "../../commun/dates";
+import EntetePage from "../../commun/EntetePage";
+import EtatVide from "../../commun/EtatVide";
+import { libelle } from "../../commun/libelles";
 import MessageErreur from "../../commun/MessageErreur";
+import Selecteur from "../../commun/Selecteur";
 import Tableau from "../../commun/Tableau";
 import type {
   IncidentGlobal,
@@ -15,13 +24,6 @@ import { SITES } from "./constantes";
 
 function tonStatut(statut: StatutIncident): "ok" | "danger" {
   return statut === "en_cours" ? "danger" : "ok";
-}
-
-function formaterDate(valeur: string | null): string {
-  if (!valeur) return "—";
-  const date = new Date(valeur);
-  if (Number.isNaN(date.getTime())) return valeur;
-  return date.toLocaleString("fr-FR");
 }
 
 export default function PageIncidents() {
@@ -135,77 +137,47 @@ export default function PageIncidents() {
   }
 
   return (
-    <section className="flex flex-col gap-4">
-      <h1 className="text-xl font-semibold">Incidents</h1>
+    <section className="flex flex-col gap-6">
+      <EntetePage titre="Incidents" description="Suivez les pannes de service et les personnes touchées." />
       {erreur ? <MessageErreur message={erreur} /> : null}
 
-      <form className="grid gap-3 rounded border border-slate-200 p-3 sm:grid-cols-3" onSubmit={filtrer}>
-        <label className="block text-sm text-slate-700">
-          Service
-          <select
-            className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-sm"
-            value={service}
-            onChange={(event) => setService(event.target.value)}
-          >
-            <option value="">Tous</option>
-            {services.map((item) => (
-              <option key={item.id} value={item.id}>
-                {item.nom}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="block text-sm text-slate-700">
-          Site
-          <select
-            className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-sm"
-            value={site}
-            onChange={(event) => setSite(event.target.value)}
-          >
-            <option value="">Tous</option>
-            {SITES.map((item) => (
-              <option key={item.id} value={item.id}>
-                {item.nom}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="block text-sm text-slate-700">
-          Période
-          <select
-            className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-sm"
-            value={depuis}
-            onChange={(event) => setDepuis(event.target.value)}
-          >
-            <option value="">Toute la période</option>
-            <option value="1">Depuis 1 jour</option>
-            <option value="7">Depuis 7 jours</option>
-            <option value="30">Depuis 30 jours</option>
-          </select>
-        </label>
-        <div className="sm:col-span-3">
-          <button type="submit" className="rounded bg-slate-800 px-3 py-2 text-sm text-white">
-            Rechercher
-          </button>
-        </div>
+      <form className="grid gap-3 md:grid-cols-4 md:items-end" onSubmit={filtrer}>
+        <Selecteur label="Service" value={service} onChange={(event) => setService(event.target.value)}>
+          <option value="">Tous</option>
+          {services.map((item) => (
+            <option key={item.id} value={item.id}>
+              {item.nom}
+            </option>
+          ))}
+        </Selecteur>
+        <Selecteur label="Site" value={site} onChange={(event) => setSite(event.target.value)}>
+          <option value="">Tous</option>
+          {SITES.map((item) => (
+            <option key={item.id} value={item.id}>
+              {item.nom}
+            </option>
+          ))}
+        </Selecteur>
+        <Selecteur label="Période" value={depuis} onChange={(event) => setDepuis(event.target.value)}>
+          <option value="">Toute la période</option>
+          <option value="1">Depuis 1 jour</option>
+          <option value="7">Depuis 7 jours</option>
+          <option value="30">Depuis 30 jours</option>
+        </Selecteur>
+        <Bouton type="submit" variante="secondaire">
+          Rechercher
+        </Bouton>
       </form>
 
       {technicien ? (
-        <form className="grid gap-3 rounded border border-slate-200 p-3 sm:grid-cols-2" onSubmit={declarer}>
-          <h2 className="text-base font-semibold sm:col-span-2">Déclarer un incident</h2>
-          <label className="block text-sm text-slate-700 sm:col-span-2">
-            Titre
-            <input
-              className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-sm"
-              value={titre}
-              onChange={(event) => setTitre(event.target.value)}
-              required
-            />
-          </label>
-          <label className="block text-sm text-slate-700">
-            Service
-            <select
-              className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-sm"
+        <Carte className="p-4">
+          <form className="grid gap-3 sm:grid-cols-2" onSubmit={declarer}>
+            <h2 className="text-base font-medium text-texte sm:col-span-2">Déclarer un incident</h2>
+            <div className="sm:col-span-2">
+              <Champ label="Titre" value={titre} onChange={(event) => setTitre(event.target.value)} required />
+            </div>
+            <Selecteur
+              label="Service"
               value={serviceId}
               onChange={(event) => setServiceId(event.target.value)}
             >
@@ -214,83 +186,73 @@ export default function PageIncidents() {
                   {item.nom}
                 </option>
               ))}
-            </select>
-          </label>
-          <label className="block text-sm text-slate-700">
-            Site
-            <select
-              className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-sm"
-              value={siteId}
-              onChange={(event) => setSiteId(event.target.value)}
-            >
+            </Selecteur>
+            <Selecteur label="Site" value={siteId} onChange={(event) => setSiteId(event.target.value)}>
               {SITES.map((item) => (
                 <option key={item.id} value={item.id}>
                   {item.nom}
                 </option>
               ))}
-            </select>
-          </label>
-          <div className="sm:col-span-2">
-            <button
-              type="submit"
-              className="rounded bg-slate-800 px-3 py-2 text-sm text-white disabled:opacity-60"
-              disabled={envoi}
-            >
-              {envoi ? "Déclaration…" : "Déclarer"}
-            </button>
-          </div>
-        </form>
+            </Selecteur>
+            <div className="sm:col-span-2">
+              <Bouton type="submit" variante="principal" disabled={envoi}>
+                {envoi ? "Déclaration…" : "Déclarer"}
+              </Bouton>
+            </div>
+          </form>
+        </Carte>
       ) : null}
 
-      <Tableau
-        vide="Aucun incident."
-        lignes={incidents}
-        colonnes={[
-          { cle: "id", titre: "Numéro", rendu: (ligne) => ligne.id },
-          { cle: "titre", titre: "Titre", rendu: (ligne) => ligne.titre },
-          { cle: "service", titre: "Service", rendu: (ligne) => ligne.service ?? "—" },
-          { cle: "site", titre: "Site", rendu: (ligne) => ligne.site ?? "—" },
-          {
-            cle: "statut",
-            titre: "Statut",
-            rendu: (ligne) => <Badge texte={ligne.statut} ton={tonStatut(ligne.statut)} />,
-          },
-          { cle: "debut", titre: "Début", rendu: (ligne) => formaterDate(ligne.debut) },
-          {
-            cle: "touches",
-            titre: "Touchés",
-            rendu: (ligne) => String(ligne.personnes_touchees),
-          },
-          {
-            cle: "actions",
-            titre: "Actions",
-            rendu: (ligne) => (
-              <div className="flex flex-col gap-2">
-                {ligne.statut === "en_cours" ? (
-                  <button
-                    type="button"
-                    className="rounded border border-slate-300 px-2 py-1 text-xs"
-                    disabled={actionId === ligne.id || ligne.deja_signale}
-                    onClick={() => signaler(ligne)}
-                  >
-                    {ligne.deja_signale ? "Déjà signalé" : "Je suis aussi touché"}
-                  </button>
-                ) : null}
-                {technicien && ligne.statut === "en_cours" ? (
-                  <button
-                    type="button"
-                    className="rounded border border-slate-300 px-2 py-1 text-xs"
-                    disabled={actionId === ligne.id}
-                    onClick={() => resoudre(ligne)}
-                  >
-                    Résoudre
-                  </button>
-                ) : null}
-              </div>
-            ),
-          },
-        ]}
-      />
+      {incidents.length === 0 ? (
+        <EtatVide icone={<AlertTriangle size={20} strokeWidth={1.5} />} texte="Aucun incident." />
+      ) : (
+        <Tableau
+          lignes={incidents}
+          colonnes={[
+            { cle: "id", titre: "Numéro", rendu: (ligne) => <span className="text-accent">{ligne.id}</span> },
+            { cle: "titre", titre: "Titre", rendu: (ligne) => ligne.titre },
+            { cle: "service", titre: "Service", rendu: (ligne) => ligne.service ?? "—" },
+            { cle: "site", titre: "Site", rendu: (ligne) => ligne.site ?? "—" },
+            {
+              cle: "statut",
+              titre: "Statut",
+              rendu: (ligne) => <Badge texte={libelle(ligne.statut)} ton={tonStatut(ligne.statut)} />,
+            },
+            { cle: "debut", titre: "Début", rendu: (ligne) => formaterDate(ligne.debut) },
+            {
+              cle: "touches",
+              titre: "Touchés",
+              rendu: (ligne) => String(ligne.personnes_touchees),
+            },
+            {
+              cle: "actions",
+              titre: "Actions",
+              rendu: (ligne) => (
+                <div className="flex flex-col gap-2">
+                  {ligne.statut === "en_cours" ? (
+                    <Bouton
+                      variante="secondaire"
+                      disabled={actionId === ligne.id || ligne.deja_signale}
+                      onClick={() => signaler(ligne)}
+                    >
+                      {ligne.deja_signale ? "Déjà signalé" : "Je suis aussi touché"}
+                    </Bouton>
+                  ) : null}
+                  {technicien && ligne.statut === "en_cours" ? (
+                    <Bouton
+                      variante="discret"
+                      disabled={actionId === ligne.id}
+                      onClick={() => resoudre(ligne)}
+                    >
+                      Résoudre
+                    </Bouton>
+                  ) : null}
+                </div>
+              ),
+            },
+          ]}
+        />
+      )}
     </section>
   );
 }

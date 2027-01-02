@@ -1,8 +1,14 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { Plus, Search, Ticket } from "lucide-react";
 import { api, ErreurRequete } from "../../commun/api";
 import Badge from "../../commun/Badge";
+import Bouton from "../../commun/Bouton";
+import Champ from "../../commun/Champ";
 import Chargement from "../../commun/Chargement";
+import EntetePage from "../../commun/EntetePage";
+import EtatVide from "../../commun/EtatVide";
 import MessageErreur from "../../commun/MessageErreur";
+import Selecteur from "../../commun/Selecteur";
 import Tableau from "../../commun/Tableau";
 import type { Categorie, Priorite, StatutTicket, UtilisateurSession } from "../../commun/types";
 import FicheTicket from "./FicheTicket";
@@ -31,6 +37,7 @@ export default function PageTickets() {
   const [statut, setStatut] = useState("");
   const [priorite, setPriorite] = useState("");
   const [categorie, setCategorie] = useState("");
+  const [recherche, setRecherche] = useState("");
   const [chargement, setChargement] = useState(true);
   const [erreur, setErreur] = useState("");
 
@@ -72,6 +79,15 @@ export default function PageTickets() {
     }
   }
 
+  const visibles = useMemo(() => {
+    const q = recherche.trim().toLowerCase();
+    if (!q) return tickets;
+    return tickets.filter(
+      (ticket) =>
+        ticket.numero.toLowerCase().includes(q) || ticket.titre.toLowerCase().includes(q),
+    );
+  }, [tickets, recherche]);
+
   if (!moi && chargement) {
     return <Chargement texte="Chargement des tickets…" />;
   }
@@ -105,83 +121,74 @@ export default function PageTickets() {
   }
 
   return (
-    <section className="flex flex-col gap-4">
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-        <h1 className="text-xl font-semibold">Tickets</h1>
-        <button
-          type="button"
-          className="w-full rounded bg-slate-800 px-3 py-2 text-sm text-white sm:w-auto"
-          onClick={() => setVue("creation")}
-        >
-          Nouveau ticket
-        </button>
-      </div>
+    <section className="flex flex-col gap-6">
+      <EntetePage
+        titre="Tickets"
+        description="Suivez vos demandes, leur priorité et leur échéance."
+        action={
+          <Bouton variante="principal" onClick={() => setVue("creation")}>
+            <Plus size={18} strokeWidth={1.5} />
+            Nouveau ticket
+          </Bouton>
+        }
+      />
       {erreur ? <MessageErreur message={erreur} /> : null}
 
-      <div className="grid gap-3 sm:grid-cols-3">
-        <label className="block text-sm text-slate-700">
-          Statut
-          <select
-            className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-sm"
-            value={statut}
-            onChange={(event) => setStatut(event.target.value)}
-          >
-            <option value="">Tous</option>
-            {STATUTS.map((valeur) => (
-              <option key={valeur} value={valeur}>
-                {LIBELLE_STATUT[valeur as StatutTicket]}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="block text-sm text-slate-700">
-          Priorité
-          <select
-            className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-sm"
-            value={priorite}
-            onChange={(event) => setPriorite(event.target.value)}
-          >
-            <option value="">Toutes</option>
-            {PRIORITES.map((valeur) => (
-              <option key={valeur} value={valeur}>
-                {valeur}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="block text-sm text-slate-700">
-          Catégorie
-          <select
-            className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-sm"
-            value={categorie}
-            onChange={(event) => setCategorie(event.target.value)}
-          >
-            <option value="">Toutes</option>
-            {CATEGORIES.map((valeur) => (
-              <option key={valeur} value={valeur}>
-                {LIBELLE_CATEGORIE[valeur as Categorie]}
-              </option>
-            ))}
-          </select>
-        </label>
+      <div className="carte barre-filtres grid gap-3 md:grid-cols-4 md:items-end">
+        <Champ
+          label="Recherche"
+          icone={<Search size={18} strokeWidth={1.5} />}
+          value={recherche}
+          onChange={(event) => setRecherche(event.target.value)}
+          placeholder="Numéro ou titre"
+        />
+        <Selecteur label="Statut" value={statut} onChange={(event) => setStatut(event.target.value)}>
+          <option value="">Tous</option>
+          {STATUTS.map((valeur) => (
+            <option key={valeur} value={valeur}>
+              {LIBELLE_STATUT[valeur as StatutTicket]}
+            </option>
+          ))}
+        </Selecteur>
+        <Selecteur label="Priorité" value={priorite} onChange={(event) => setPriorite(event.target.value)}>
+          <option value="">Toutes</option>
+          {PRIORITES.map((valeur) => (
+            <option key={valeur} value={valeur}>
+              {valeur}
+            </option>
+          ))}
+        </Selecteur>
+        <Selecteur label="Catégorie" value={categorie} onChange={(event) => setCategorie(event.target.value)}>
+          <option value="">Toutes</option>
+          {CATEGORIES.map((valeur) => (
+            <option key={valeur} value={valeur}>
+              {LIBELLE_CATEGORIE[valeur as Categorie]}
+            </option>
+          ))}
+        </Selecteur>
       </div>
 
       {chargement ? (
         <Chargement texte="Chargement des tickets…" />
+      ) : visibles.length === 0 ? (
+        <EtatVide
+          icone={<Ticket size={20} strokeWidth={1.5} />}
+          texte="Aucun ticket ne correspond à ces filtres."
+          action={
+            <Bouton variante="principal" onClick={() => setVue("creation")}>
+              Nouveau ticket
+            </Bouton>
+          }
+        />
       ) : (
         <Tableau
-          vide="Aucun ticket."
-          lignes={tickets}
+          lignes={visibles}
           colonnes={[
             {
               cle: "numero",
               titre: "Numéro",
               rendu: (ligne) => (
-                <button
-                  type="button"
-                  className="text-left text-sm underline"
-                  onClick={() => void ouvrir(ligne.numero)}
-                >
+                <button type="button" className="text-accent" onClick={() => void ouvrir(ligne.numero)}>
                   {ligne.numero}
                 </button>
               ),

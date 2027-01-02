@@ -1,9 +1,17 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, type DragEvent, type FormEvent } from "react";
+import { FileText, Upload } from "lucide-react";
 import { api, ErreurRequete } from "../../commun/api";
 import Badge from "../../commun/Badge";
+import Bouton from "../../commun/Bouton";
+import Carte from "../../commun/Carte";
+import Champ from "../../commun/Champ";
 import Chargement from "../../commun/Chargement";
+import EntetePage from "../../commun/EntetePage";
+import EtatVide from "../../commun/EtatVide";
 import FenetreConfirmation from "../../commun/FenetreConfirmation";
+import { libelle } from "../../commun/libelles";
 import MessageErreur from "../../commun/MessageErreur";
+import Selecteur from "../../commun/Selecteur";
 import Tableau from "../../commun/Tableau";
 import type {
   DocumentCorpus,
@@ -42,6 +50,7 @@ export default function PageDocuments() {
   const [envoi, setEnvoi] = useState(false);
   const [actionId, setActionId] = useState<string | null>(null);
   const [obsolete, setObsolete] = useState<DocumentCorpus | null>(null);
+  const [survolDepot, setSurvolDepot] = useState(false);
 
   const [documentId, setDocumentId] = useState("");
   const [titre, setTitre] = useState("");
@@ -70,6 +79,15 @@ export default function PageDocuments() {
       })
       .finally(() => setChargement(false));
   }, []);
+
+  function deposer(event: DragEvent<HTMLLabelElement>) {
+    event.preventDefault();
+    setSurvolDepot(false);
+    const fichierDepose = event.dataTransfer.files[0];
+    if (fichierDepose) {
+      setFichier(fichierDepose);
+    }
+  }
 
   async function importer(event: FormEvent) {
     event.preventDefault();
@@ -153,160 +171,143 @@ export default function PageDocuments() {
   }
 
   return (
-    <section className="flex flex-col gap-4">
-      <h1 className="text-xl font-semibold">Documents</h1>
+    <section className="flex flex-col gap-6">
+      <EntetePage
+        titre="Documents"
+        description="Importez les procédures utilisées par l’assistant."
+      />
       {erreur ? <MessageErreur message={erreur} /> : null}
 
-      <form className="grid gap-3 rounded border border-slate-200 p-3 sm:grid-cols-2" onSubmit={importer}>
-        <h2 className="text-base font-semibold sm:col-span-2">Importer un document</h2>
-        <label className="block text-sm text-slate-700">
-          Identifiant
-          <input
-            className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-sm"
+      <Carte className="p-4">
+        <form className="grid gap-3 sm:grid-cols-2" onSubmit={importer}>
+          <h2 className="text-base font-medium text-texte sm:col-span-2">Importer un document</h2>
+          <Champ
+            label="Identifiant"
             value={documentId}
             onChange={(event) => setDocumentId(event.target.value)}
             placeholder="DOC-VPN-03"
             required
           />
-        </label>
-        <label className="block text-sm text-slate-700">
-          Titre
-          <input
-            className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-sm"
-            value={titre}
-            onChange={(event) => setTitre(event.target.value)}
-            required
-          />
-        </label>
-        <label className="block text-sm text-slate-700">
-          Type
-          <select
-            className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-sm"
-            value={type}
-            onChange={(event) => setType(event.target.value as TypeDocument)}
-          >
+          <Champ label="Titre" value={titre} onChange={(event) => setTitre(event.target.value)} required />
+          <Selecteur label="Type" value={type} onChange={(event) => setType(event.target.value as TypeDocument)}>
             {TYPES.map((valeur) => (
               <option key={valeur} value={valeur}>
-                {valeur}
+                {libelle(valeur)}
               </option>
             ))}
-          </select>
-        </label>
-        <label className="block text-sm text-slate-700">
-          Catégorie
-          <select
-            className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-sm"
-            value={categorie}
-            onChange={(event) => setCategorie(event.target.value)}
-          >
+          </Selecteur>
+          <Selecteur label="Catégorie" value={categorie} onChange={(event) => setCategorie(event.target.value)}>
             {CATEGORIES.map((valeur) => (
               <option key={valeur} value={valeur}>
-                {valeur}
+                {libelle(valeur)}
               </option>
             ))}
-          </select>
-        </label>
-        <label className="block text-sm text-slate-700">
-          Système
-          <select
-            className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-sm"
+          </Selecteur>
+          <Selecteur
+            label="Système"
             value={systeme}
             onChange={(event) => setSysteme(event.target.value as Systeme)}
           >
             {SYSTEMES.map((valeur) => (
               <option key={valeur} value={valeur}>
-                {valeur}
+                {libelle(valeur)}
               </option>
             ))}
-          </select>
-        </label>
-        <label className="block text-sm text-slate-700">
-          Version
-          <input
-            className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-sm"
+          </Selecteur>
+          <Champ
+            label="Version"
             value={version}
             onChange={(event) => setVersion(event.target.value)}
             required
           />
-        </label>
-        <label className="block text-sm text-slate-700 sm:col-span-2">
-          Fichier (PDF, DOCX ou TXT, 5 Mo maximum)
-          <input
-            className="mt-1 w-full text-sm"
-            type="file"
-            accept=".pdf,.docx,.txt"
-            onChange={(event) => setFichier(event.target.files?.[0] ?? null)}
-            required
-          />
-        </label>
-        <div className="sm:col-span-2">
-          <button
-            type="submit"
-            className="rounded bg-slate-800 px-3 py-2 text-sm text-white disabled:opacity-60"
-            disabled={envoi}
+          <label
+            className={`sm:col-span-2 flex cursor-pointer flex-col items-center gap-2 rounded-[16px] border border-dashed px-4 py-8 text-center ${
+              survolDepot ? "border-accent bg-accent/10" : "border-bordure bg-surface-haute"
+            }`}
+            onDragOver={(event) => {
+              event.preventDefault();
+              setSurvolDepot(true);
+            }}
+            onDragLeave={() => setSurvolDepot(false)}
+            onDrop={deposer}
           >
-            {envoi ? "Import en cours…" : "Importer"}
-          </button>
-        </div>
-      </form>
+            <Upload size={20} strokeWidth={1.5} className="text-accent" />
+            <span className="text-[15px] text-texte">
+              {fichier ? fichier.name : "Déposez un fichier PDF, DOCX ou TXT, ou cliquez pour choisir"}
+            </span>
+            <span className="text-xs text-texte-sec">5 Mo maximum</span>
+            <input
+              className="sr-only"
+              type="file"
+              accept=".pdf,.docx,.txt"
+              onChange={(event) => setFichier(event.target.files?.[0] ?? null)}
+            />
+          </label>
+          <div className="sm:col-span-2">
+            <Bouton type="submit" variante="principal" disabled={envoi}>
+              {envoi ? "Import en cours…" : "Importer"}
+            </Bouton>
+          </div>
+        </form>
+      </Carte>
 
-      <Tableau
-        vide="Aucun document."
-        lignes={documents}
-        colonnes={[
-          { cle: "id", titre: "Identifiant", rendu: (ligne) => ligne.id },
-          { cle: "titre", titre: "Titre", rendu: (ligne) => ligne.titre },
-          { cle: "type", titre: "Type", rendu: (ligne) => ligne.type },
-          { cle: "systeme", titre: "Système", rendu: (ligne) => ligne.systeme },
-          { cle: "version", titre: "Version", rendu: (ligne) => ligne.version },
-          {
-            cle: "statut",
-            titre: "Statut",
-            rendu: (ligne) => <Badge texte={ligne.statut} ton={tonStatut(ligne.statut)} />,
-          },
-          {
-            cle: "actions",
-            titre: "Actions",
-            rendu: (ligne) =>
-              admin ? (
-                <div className="flex flex-wrap gap-2">
-                  {ligne.statut === "propose" ? (
-                    <button
-                      type="button"
-                      className="rounded border border-slate-300 px-2 py-1 text-xs"
-                      disabled={actionId === ligne.id}
-                      onClick={() => publier(ligne)}
-                    >
-                      Publier
-                    </button>
-                  ) : null}
-                  {ligne.statut === "actif" ? (
-                    <button
-                      type="button"
-                      className="rounded border border-slate-300 px-2 py-1 text-xs"
-                      disabled={actionId === ligne.id}
-                      onClick={() => reindexer(ligne)}
-                    >
-                      Réindexer
-                    </button>
-                  ) : null}
-                  {ligne.statut !== "obsolete" ? (
-                    <button
-                      type="button"
-                      className="rounded border border-slate-300 px-2 py-1 text-xs"
-                      disabled={actionId === ligne.id}
-                      onClick={() => setObsolete(ligne)}
-                    >
-                      Obsolète
-                    </button>
-                  ) : null}
-                </div>
-              ) : (
-                "—"
-              ),
-          },
-        ]}
-      />
+      {documents.length === 0 ? (
+        <EtatVide icone={<FileText size={20} strokeWidth={1.5} />} texte="Aucun document." />
+      ) : (
+        <Tableau
+          lignes={documents}
+          colonnes={[
+            { cle: "id", titre: "Identifiant", rendu: (ligne) => <span className="text-accent">{ligne.id}</span> },
+            { cle: "titre", titre: "Titre", rendu: (ligne) => ligne.titre },
+            { cle: "type", titre: "Type", rendu: (ligne) => libelle(ligne.type) },
+            { cle: "systeme", titre: "Système", rendu: (ligne) => libelle(ligne.systeme) },
+            { cle: "version", titre: "Version", rendu: (ligne) => ligne.version },
+            {
+              cle: "statut",
+              titre: "Statut",
+              rendu: (ligne) => <Badge texte={libelle(ligne.statut)} ton={tonStatut(ligne.statut)} />,
+            },
+            {
+              cle: "actions",
+              titre: "Actions",
+              rendu: (ligne) =>
+                admin ? (
+                  <div className="flex flex-wrap gap-2">
+                    {ligne.statut === "propose" ? (
+                      <Bouton
+                        variante="secondaire"
+                        disabled={actionId === ligne.id}
+                        onClick={() => publier(ligne)}
+                      >
+                        Publier
+                      </Bouton>
+                    ) : null}
+                    {ligne.statut === "actif" ? (
+                      <Bouton
+                        variante="secondaire"
+                        disabled={actionId === ligne.id}
+                        onClick={() => reindexer(ligne)}
+                      >
+                        Réindexer
+                      </Bouton>
+                    ) : null}
+                    {ligne.statut !== "obsolete" ? (
+                      <Bouton
+                        variante="discret"
+                        disabled={actionId === ligne.id}
+                        onClick={() => setObsolete(ligne)}
+                      >
+                        Obsolète
+                      </Bouton>
+                    ) : null}
+                  </div>
+                ) : (
+                  "—"
+                ),
+            },
+          ]}
+        />
+      )}
 
       {obsolete ? (
         <FenetreConfirmation

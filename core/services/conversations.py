@@ -124,7 +124,8 @@ def lister_conversations(session: Session, utilisateur: Utilisateur) -> list[dic
     resultat = []
     for conversation in conversations:
         messages = sorted(conversation.messages, key=lambda m: m.id)
-        apercu = messages[-1].contenu if messages else ""
+        premier = next((message for message in messages if message.role == "utilisateur"), None)
+        apercu = premier.contenu if premier else ""
         resultat.append(
             {
                 "id": conversation.id,

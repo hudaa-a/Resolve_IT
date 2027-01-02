@@ -1,9 +1,15 @@
 import { useState, type FormEvent } from "react";
 import { api, ErreurRequete } from "../../commun/api";
 import Badge from "../../commun/Badge";
+import Bouton from "../../commun/Bouton";
+import Carte from "../../commun/Carte";
+import Champ from "../../commun/Champ";
+import EntetePage from "../../commun/EntetePage";
 import FenetreConfirmation from "../../commun/FenetreConfirmation";
 import MessageErreur from "../../commun/MessageErreur";
+import Selecteur from "../../commun/Selecteur";
 import type { Priorite, Role, StatutTicket } from "../../commun/types";
+import { libelle } from "../../commun/libelles";
 import {
   LIBELLE_CATEGORIE,
   LIBELLE_STATUT,
@@ -164,16 +170,28 @@ export default function FicheTicket({ fiche, role, utilisateurId, onRetour, onMa
     });
   }
 
+  const infos = [
+    ["Demandeur", nomPersonne(fiche.demandeur)],
+    ["Technicien", nomPersonne(fiche.technicien)],
+    ["Équipement", fiche.equipement ? `${fiche.equipement.id} · ${fiche.equipement.nom}` : "—"],
+    ["Service", fiche.service ? `${fiche.service.id} · ${fiche.service.nom}` : "—"],
+    ["Impact / urgence", `${fiche.impact} / ${fiche.urgence}`],
+    ["Échéance", formaterDate(fiche.echeance)],
+    ["Créé le", formaterDate(fiche.cree_le)],
+    ["Clôturé le", formaterDate(fiche.cloture_le)],
+  ];
+
   return (
-    <section className="flex flex-col gap-4">
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-        <h1 className="text-xl font-semibold">
-          {fiche.numero} · {fiche.titre}
-        </h1>
-        <button type="button" className="rounded border border-slate-300 px-3 py-2 text-sm" onClick={onRetour}>
-          Retour
-        </button>
-      </div>
+    <section className="flex flex-col gap-6">
+      <EntetePage
+        titre={`${fiche.numero} · ${fiche.titre}`}
+        description="Détail du ticket, actions possibles et historique."
+        action={
+          <Bouton variante="secondaire" onClick={onRetour}>
+            Retour
+          </Bouton>
+        }
+      />
       {erreur ? <MessageErreur message={erreur} /> : null}
 
       <div className="flex flex-wrap gap-2">
@@ -182,145 +200,93 @@ export default function FicheTicket({ fiche, role, utilisateurId, onRetour, onMa
         <Badge texte={LIBELLE_CATEGORIE[fiche.categorie]} />
       </div>
 
-      <dl className="grid gap-2 text-sm sm:grid-cols-2">
-        <div>
-          <dt className="text-slate-500">Demandeur</dt>
-          <dd>{nomPersonne(fiche.demandeur)}</dd>
-        </div>
-        <div>
-          <dt className="text-slate-500">Technicien</dt>
-          <dd>{nomPersonne(fiche.technicien)}</dd>
-        </div>
-        <div>
-          <dt className="text-slate-500">Équipement</dt>
-          <dd>{fiche.equipement ? `${fiche.equipement.id} · ${fiche.equipement.nom}` : "—"}</dd>
-        </div>
-        <div>
-          <dt className="text-slate-500">Service</dt>
-          <dd>{fiche.service ? `${fiche.service.id} · ${fiche.service.nom}` : "—"}</dd>
-        </div>
-        <div>
-          <dt className="text-slate-500">Impact / urgence</dt>
-          <dd>
-            {fiche.impact} / {fiche.urgence}
-          </dd>
-        </div>
-        <div>
-          <dt className="text-slate-500">Échéance</dt>
-          <dd>{formaterDate(fiche.echeance)}</dd>
-        </div>
-        <div>
-          <dt className="text-slate-500">Créé le</dt>
-          <dd>{formaterDate(fiche.cree_le)}</dd>
-        </div>
-        <div>
-          <dt className="text-slate-500">Clôturé le</dt>
-          <dd>{formaterDate(fiche.cloture_le)}</dd>
-        </div>
-      </dl>
-
-      <div>
-        <h2 className="text-base font-semibold">Description</h2>
-        <p className="mt-1 whitespace-pre-wrap text-sm text-slate-700">{fiche.description}</p>
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        {infos.map(([nom, valeur]) => (
+          <Carte key={nom} className="p-4">
+            <p className="fiche-label">{nom}</p>
+            <p className="mt-2 text-[15px] text-texte">{valeur}</p>
+          </Carte>
+        ))}
       </div>
 
-      <div>
-        <h2 className="text-base font-semibold">Essais réalisés</h2>
-        <p className="mt-1 whitespace-pre-wrap text-sm text-slate-700">
+      <Carte className="p-4">
+        <h2 className="text-base font-medium text-texte">Description</h2>
+        <p className="mt-2 whitespace-pre-wrap text-[15px] text-texte">{fiche.description}</p>
+      </Carte>
+
+      <Carte className="p-4">
+        <h2 className="text-base font-medium text-texte">Essais réalisés</h2>
+        <p className="mt-2 whitespace-pre-wrap text-[15px] text-texte">
           {fiche.essais_realises || "Aucun essai consigné."}
         </p>
-      </div>
+      </Carte>
 
       {fiche.transitions_autorisees.length > 0 ? (
         <div className="flex flex-wrap gap-2">
           {fiche.transitions_autorisees.map((statut) => (
-            <button
+            <Bouton
               key={statut}
-              type="button"
-              className="rounded border border-slate-300 px-3 py-2 text-sm"
+              variante="secondaire"
               disabled={envoi}
               onClick={() => demanderStatut(statut)}
             >
               Passer à {LIBELLE_STATUT[statut]}
-            </button>
+            </Bouton>
           ))}
         </div>
       ) : null}
 
       {technicien ? (
-        <div className="grid gap-3 rounded border border-slate-200 p-3">
-          <h2 className="text-base font-semibold">Actions technicien</h2>
+        <Carte className="grid gap-4 p-4">
+          <h2 className="text-base font-medium text-texte">Actions technicien</h2>
           {fiche.technicien?.id !== utilisateurId && fiche.statut !== "cloture" ? (
-            <button
-              type="button"
-              className="w-full rounded bg-slate-800 px-3 py-2 text-sm text-white sm:w-auto"
-              disabled={envoi}
-              onClick={() => void prendreEnCharge()}
-            >
+            <Bouton variante="principal" disabled={envoi} onClick={() => void prendreEnCharge()}>
               Prendre en charge
-            </button>
+            </Bouton>
           ) : null}
-          <form className="grid gap-2" onSubmit={envoyerIntervention}>
-            <label className="block text-sm text-slate-700">
-              Compte rendu d'intervention
-              <textarea
-                className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-sm"
-                rows={3}
-                value={compteRendu}
-                onChange={(event) => setCompteRendu(event.target.value)}
-              />
-            </label>
-            <button
-              type="submit"
-              className="w-full rounded border border-slate-300 px-3 py-2 text-sm sm:w-auto"
-              disabled={envoi}
-            >
+          <form className="grid gap-3" onSubmit={envoyerIntervention}>
+            <Champ
+              label="Compte rendu d'intervention"
+              multiligne
+              rows={3}
+              value={compteRendu}
+              onChange={(event) => setCompteRendu(event.target.value)}
+            />
+            <Bouton type="submit" variante="secondaire" disabled={envoi}>
               Consigner l'intervention
-            </button>
+            </Bouton>
           </form>
-          <div className="grid gap-2 sm:grid-cols-[1fr_auto] sm:items-end">
-            <label className="block text-sm text-slate-700">
-              Priorité
-              <select
-                className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-sm"
-                value={priorite}
-                onChange={(event) => setPriorite(event.target.value as Priorite)}
-              >
-                {PRIORITES.map((valeur) => (
-                  <option key={valeur} value={valeur}>
-                    {valeur}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <button
-              type="button"
-              className="rounded border border-slate-300 px-3 py-2 text-sm"
-              disabled={envoi}
-              onClick={demanderPriorite}
+          <div className="grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end">
+            <Selecteur
+              label="Priorité"
+              value={priorite}
+              onChange={(event) => setPriorite(event.target.value as Priorite)}
             >
+              {PRIORITES.map((valeur) => (
+                <option key={valeur} value={valeur}>
+                  {valeur}
+                </option>
+              ))}
+            </Selecteur>
+            <Bouton variante="secondaire" disabled={envoi} onClick={demanderPriorite}>
               Modifier la priorité
-            </button>
+            </Bouton>
           </div>
-          <div className="grid gap-2 sm:grid-cols-[1fr_auto] sm:items-end">
-            <label className="block text-sm text-slate-700">
-              Réaffecter à
-              <select
-                className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-sm"
-                value={technicienId}
-                onChange={(event) => setTechnicienId(event.target.value)}
-              >
-                <option value="">File non affectée</option>
-                {TECHNICIENS.map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.nom}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <button
-              type="button"
-              className="rounded border border-slate-300 px-3 py-2 text-sm"
+          <div className="grid gap-3 sm:grid-cols-[1fr_auto] sm:items-end">
+            <Selecteur
+              label="Réaffecter à"
+              value={technicienId}
+              onChange={(event) => setTechnicienId(event.target.value)}
+            >
+              <option value="">File non affectée</option>
+              {TECHNICIENS.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.nom}
+                </option>
+              ))}
+            </Selecteur>
+            <Bouton
+              variante="secondaire"
               disabled={envoi}
               onClick={() =>
                 demanderAffectation(
@@ -333,83 +299,82 @@ export default function FicheTicket({ fiche, role, utilisateurId, onRetour, onMa
               }
             >
               Réaffecter
-            </button>
+            </Bouton>
           </div>
-        </div>
+        </Carte>
       ) : null}
 
-      <form className="grid gap-2" onSubmit={envoyerCommentaire}>
-        <label className="block text-sm text-slate-700">
-          Commentaire
-          <textarea
-            className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-sm"
+      <Carte className="p-4">
+        <form className="grid gap-3" onSubmit={envoyerCommentaire}>
+          <Champ
+            label="Commentaire"
+            multiligne
             rows={3}
             value={commentaire}
             onChange={(event) => setCommentaire(event.target.value)}
           />
-        </label>
-        <button
-          type="submit"
-          className="w-full rounded border border-slate-300 px-3 py-2 text-sm sm:w-auto"
-          disabled={envoi}
-        >
-          Ajouter le commentaire
-        </button>
-      </form>
+          <div>
+            <Bouton type="submit" variante="secondaire" disabled={envoi}>
+              Ajouter le commentaire
+            </Bouton>
+          </div>
+        </form>
+      </Carte>
 
-      <div>
-        <h2 className="text-base font-semibold">Historique</h2>
-        <ul className="mt-2 space-y-2">
+      <Carte className="p-4">
+        <h2 className="mb-4 text-base font-medium text-texte">Historique</h2>
+        <ol className="relative ml-3 border-l border-bordure">
           {fiche.historique.map((ligne) => (
-            <li key={ligne.id} className="rounded border border-slate-200 p-2 text-sm">
-              <p className="text-xs text-slate-500">{formaterDate(ligne.cree_le)}</p>
-              <p>
-                {ligne.auteur} · {ligne.action}
+            <li key={ligne.id} className="mb-4 ml-4 last:mb-0">
+              <span className="absolute -left-1.5 mt-1.5 h-3 w-3 rounded-full bg-accent" />
+              <p className="text-xs text-texte-sec">{formaterDate(ligne.cree_le)}</p>
+              <p className="text-[15px] text-texte">
+                {ligne.auteur} · {libelle(ligne.action)}
                 {ligne.ancien_statut || ligne.nouveau_statut
-                  ? ` · ${ligne.ancien_statut ?? "—"} → ${ligne.nouveau_statut ?? "—"}`
+                  ? ` · ${libelle(ligne.ancien_statut)} → ${libelle(ligne.nouveau_statut)}`
                   : ""}
               </p>
-              {ligne.commentaire ? <p className="text-slate-700">{ligne.commentaire}</p> : null}
+              {ligne.commentaire ? <p className="text-sm text-texte-sec">{ligne.commentaire}</p> : null}
             </li>
           ))}
-        </ul>
-      </div>
+        </ol>
+      </Carte>
 
-      <div>
-        <h2 className="text-base font-semibold">Commentaires</h2>
+      <Carte className="p-4">
+        <h2 className="mb-3 text-base font-medium text-texte">Commentaires</h2>
         {fiche.commentaires.length === 0 ? (
-          <p className="mt-1 text-sm text-slate-600">Aucun commentaire.</p>
+          <p className="text-sm text-texte-sec">Aucun commentaire.</p>
         ) : (
-          <ul className="mt-2 space-y-2">
+          <div className="flex flex-col gap-2">
             {fiche.commentaires.map((ligne) => (
-              <li key={ligne.id} className="rounded border border-slate-200 p-2 text-sm">
-                <p className="text-xs text-slate-500">
+              <div key={ligne.id} className="rounded-[12px] border border-bordure bg-surface-haute p-3">
+                <p className="text-xs text-texte-sec">
                   {formaterDate(ligne.cree_le)} · {ligne.auteur}
                 </p>
-                <p>{ligne.texte}</p>
-              </li>
+                <p className="mt-1 text-[15px] text-texte">{ligne.texte}</p>
+              </div>
             ))}
-          </ul>
+          </div>
         )}
-      </div>
+      </Carte>
 
-      <div>
-        <h2 className="text-base font-semibold">Interventions</h2>
+      <Carte className="p-4">
+        <h2 className="mb-3 text-base font-medium text-texte">Interventions</h2>
         {fiche.interventions.length === 0 ? (
-          <p className="mt-1 text-sm text-slate-600">Aucune intervention.</p>
+          <p className="text-sm text-texte-sec">Aucune intervention.</p>
         ) : (
-          <ul className="mt-2 space-y-2">
+          <div className="flex flex-col gap-2">
             {fiche.interventions.map((ligne) => (
-              <li key={ligne.id} className="rounded border border-slate-200 p-2 text-sm">
-                <p className="text-xs text-slate-500">
+              <div key={ligne.id} className="rounded-[12px] border border-bordure bg-surface-haute p-3">
+                <p className="text-xs text-texte-sec">
                   {formaterDate(ligne.cree_le)} · {ligne.technicien}
                 </p>
-                <p>{ligne.compte_rendu}</p>
-              </li>
+                <p className="mt-1 text-[15px] text-texte">{ligne.compte_rendu}</p>
+              </div>
             ))}
-          </ul>
+          </div>
         )}
-      </div>
+      </Carte>
 
       {confirmation ? (
         <FenetreConfirmation
