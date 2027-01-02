@@ -63,6 +63,25 @@ def test_question_hors_sujet_renvoie_liste_vide(index_corpus):
     assert rechercher("Comment réparer la carte mère de mon poste ?") == []
 
 
+def test_systeme_invalide_est_ignore(index_corpus):
+    resultats = rechercher("Comment configurer le VPN sur Windows ?", systeme="VPN")
+    assert resultats
+    assert any(p.document_id == "DOC-VPN-01" for p in resultats)
+
+    from ai.agent.outils import outil_recherche
+
+    passages = []
+    outil = outil_recherche(passages)
+    texte = outil.invoke(
+        {
+            "question": "Comment configurer le VPN sur Windows ?",
+            "systeme": "VPN",
+        }
+    )
+    assert "DOC-VPN-01" in texte
+    assert any(p.document_id == "DOC-VPN-01" for p in passages)
+
+
 def test_ordre_des_etapes_conserve(index_corpus):
     resultats = rechercher(
         "Quelles sont les étapes pour connecter le VPN Windows ?",

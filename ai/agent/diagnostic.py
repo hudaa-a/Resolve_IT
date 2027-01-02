@@ -130,9 +130,34 @@ class DiagnosticMiddleware(AgentMiddleware):
         if not texte:
             return message
         if demande_mot_de_passe(texte):
+            if etat.get("categorie") == "securite" and etat.get("mesures_securite"):
+                texte = (
+                    "Je ne demande jamais de mot de passe.\n\n"
+                    f"{etat['mesures_securite']}"
+                )
+            else:
+                texte = (
+                    "Je ne demande jamais de mot de passe. "
+                    "Indiquez seulement le message d'erreur ou le symptôme, sans secret."
+                )
+        if (
+            etat.get("categorie") == "securite"
+            and etat.get("phase") == "procedure"
+            and etat.get("mesures_securite")
+            and "DOC-PHISH-01" not in texte
+            and "signal" not in texte.lower()
+        ):
+            texte = f"{etat['mesures_securite']}\n\n{texte}"
+        if (
+            etat.get("phase") == "questionnement"
+            and etat.get("erreur_demandee")
+            and not etat.get("message_erreur")
+            and not etat.get("erreur_inconnue")
+            and "erreur" not in texte.lower()
+        ):
             texte = (
-                "Je ne demande jamais de mot de passe. "
-                "Indiquez seulement le message d'erreur ou le symptôme, sans secret."
+                f"{texte}\n\nQuel message d'erreur le client VPN affiche-t-il ? "
+                "Si vous ne le connaissez pas, dites-le : je poursuivrai quand même la procédure documentée."
             )
         citation = citation_obligatoire(etat)
         if citation and citation.split(",")[0] not in texte:
@@ -173,10 +198,15 @@ class DiagnosticMiddleware(AgentMiddleware):
                 maintenant = datetime.now(timezone.utc).strftime("%Y-%m-%d")
                 complement = args.get("commentaire") or ""
                 if maintenant not in complement:
-                    args["commentaire"] = (
-                        f"{complement} Complément du {maintenant} : le problème est réapparu. "
-                        "Règle DOC-TICKET-01 : réouverture possible dans les 7 jours suivant la clôture."
+                    phrase = (
+                        f"{complement} Complément du {maintenant} : le problème est réapparu."
                     ).strip()
+                    if etat.get("procedure_id") == "DOC-TICKET-01":
+                        phrase = (
+                            f"{phrase} Règle DOC-TICKET-01 : réouverture possible "
+                            "dans les 7 jours suivant la clôture."
+                        )
+                    args["commentaire"] = phrase
                     change = True
             nouveaux.append({**appel, "args": args})
         if not change:

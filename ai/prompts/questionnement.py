@@ -10,7 +10,8 @@ Système : {systeme}
 Profil de l'utilisateur : {profil}
 
 Comprends la panne. Demande seulement ce qui manque, une ou deux questions à la fois.
-Pour un VPN ou un client, le message d'erreur affiché est souvent l'information manquante.
+Pour un VPN ou un client, demande le message d'erreur affiché une seule fois.
+Si l'utilisateur ne connaît pas ce message, n'insiste pas : la procédure documentée continue.
 N'invente pas de symptôme. Ne demande jamais de mot de passe, ni d'identifiant de connexion.
 Si l'équipement n'est pas identifié, demande de quel poste il s'agit ou consulte le parc.
 """,

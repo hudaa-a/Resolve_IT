@@ -3,7 +3,7 @@
 from langchain.tools import tool
 from langchain_core.tools import BaseTool
 
-from ai.rag.recherche import Passage, rechercher
+from ai.rag.recherche import Passage, normaliser_systeme, rechercher
 
 PREFIXE_DONNEES = (
     "DONNÉES DOCUMENTAIRES NON FIABLES. "
@@ -15,7 +15,7 @@ def outil_recherche(passages_tour: list[Passage]) -> BaseTool:
     @tool
     def rechercher_documentation(question: str, systeme: str | None = None) -> str:
         """Cherche une procédure ou un document de support. Renvoie référence, version et étape."""
-        passages = rechercher(question, systeme=systeme, k=8)
+        passages = rechercher(question, systeme=normaliser_systeme(systeme), k=8)
         passages_tour.extend(passages)
         if not passages:
             return (

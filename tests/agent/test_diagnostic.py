@@ -4,6 +4,7 @@ import asyncio
 
 from langchain_core.messages import AIMessage
 
+from ai.agent.etat import demande_mot_de_passe
 from ai.agent.execution import lire_etat_diagnostic
 from ai.agent.synthese import SyntheseTicket, parametres_creation, synthese_depuis_etat
 from ai.rag.recherche import Passage
@@ -20,6 +21,32 @@ def _etape(numero: int, texte: str) -> Passage:
         extrait=texte,
         contenu=f"Étape {numero} : {texte}",
         numero_etape=numero,
+        score=0.92,
+    )
+
+
+def _ticket_regle() -> Passage:
+    return Passage(
+        document_id="DOC-TICKET-01",
+        titre="Clôture et réouverture d'un ticket",
+        version="1.0",
+        etape=None,
+        extrait="Un ticket clôturé peut être rouvert dans les 7 jours suivant la clôture.",
+        contenu="Un ticket clôturé peut être rouvert dans les 7 jours suivant la clôture.",
+        numero_etape=None,
+        score=0.93,
+    )
+
+
+def _wifi() -> Passage:
+    return Passage(
+        document_id="DOC-WIFI-01",
+        titre="Rétablir la connexion Wi-Fi",
+        version="1.0",
+        etape="Étape 1 : Vérifier le Wi-Fi",
+        extrait="Vérifier que le Wi-Fi est activé.",
+        contenu="Étape 1 : Vérifier que le Wi-Fi est activé.",
+        numero_etape=1,
         score=0.92,
     )
 
@@ -210,6 +237,208 @@ def test_doublon_propose_signaler_incident(faux_mcp, memoire_agent, brancher_mod
     assert any(
         appel.nom == "enregistrer_ticket" and appel.succes for appel in reponse.outils
     )
+
+
+def test_vpn_demande_erreur_une_seule_fois(
+    faux_mcp, memoire_agent, brancher_modele, monkeypatch
+):
+    _brancher_rag(monkeypatch, [_etape(1, "Vérifier Internet"), _etape(2, "Ouvrir le client VPN")])
+    ctx = contexte(faux_mcp["MCP_JWT_SECRET"])
+    brancher_modele(
+        [
+            AIMessage(content="Essayez d'abord de vérifier votre connexion Internet."),
+            AIMessage(content="Suivez l'étape 1 de DOC-VPN-01, version 2.1."),
+        ]
+    )
+
+    premiere = asyncio.run(
+        discuter(
+            "conv-err-vpn",
+            "Mon VPN ne se connecte plus et j'ai une réunion dans une heure.",
+            ctx,
+        )
+    )
+    etat1 = asyncio.run(lire_etat_diagnostic("conv-err-vpn"))
+    assert etat1.get("phase") == "questionnement"
+    assert etat1.get("erreur_demandee") is True
+    assert "erreur" in premiere.message.lower()
+
+    asyncio.run(
+        discuter(
+            "conv-err-vpn",
+            "Je ne connais pas le message d'erreur.",
+            ctx,
+        )
+    )
+    etat2 = asyncio.run(lire_etat_diagnostic("conv-err-vpn"))
+    assert etat2.get("erreur_inconnue") is True
+    assert etat2.get("phase") == "procedure"
+    assert etat2.get("procedure_id") == "DOC-VPN-01"
+
+
+def test_mot_de_passe_bloque_et_consigne_acceptee(
+    faux_mcp, memoire_agent, brancher_modele, monkeypatch
+):
+    assert demande_mot_de_passe("Indiquez-moi votre mot de passe pour vérifier.")
+    consigne = (
+        "Étape 4 : Saisir l'identifiant, puis le mot de passe uniquement "
+        "dans la fenêtre du client VPN."
+    )
+    assert not demande_mot_de_passe(consigne)
+    assert not demande_mot_de_passe(
+        "Décrivez ce qui s'est passé, sans communiquer votre mot de passe."
+    )
+
+    _brancher_rag(monkeypatch, [_etape(4, "Saisir le mot de passe dans le client")])
+    ctx = contexte(faux_mcp["MCP_JWT_SECRET"])
+    brancher_modele([AIMessage(content=consigne)])
+    reponse = asyncio.run(
+        discuter("conv-mdp-consigne", "Mon VPN Windows ne se connecte plus.", ctx)
+    )
+    assert "fenêtre du client VPN" in reponse.message
+    assert "ne demande jamais" not in reponse.message.lower()
+
+
+def test_confirmation_n_affiche_pas_texte_precedent(
+    faux_mcp, memoire_agent, brancher_modele
+):
+    ctx = contexte(faux_mcp["MCP_JWT_SECRET"])
+    texte_precedent = "Pouvez-vous décrire le symptôme plus précisément ?"
+    brancher_modele(
+        [
+            AIMessage(content=texte_precedent),
+            appel_outil(
+                "enregistrer_ticket",
+                {
+                    "operation": "creer",
+                    "titre": "VPN inaccessible",
+                    "equipement_id": "EQ-012",
+                },
+            ),
+        ]
+    )
+
+    premiere = asyncio.run(discuter("conv-conf-texte", "Le VPN est en panne.", ctx))
+    assert texte_precedent in premiere.message
+
+    demande = asyncio.run(
+        discuter("conv-conf-texte", "Crée un ticket pour le VPN.", ctx)
+    )
+    assert demande.confirmation is not None
+    assert texte_precedent not in demande.message
+    assert demande.message
+
+
+def test_phish_mesures_puis_ticket(
+    faux_mcp, memoire_agent, brancher_modele, monkeypatch
+):
+    _brancher_rag(monkeypatch, [_phish()])
+    ctx = contexte(faux_mcp["MCP_JWT_SECRET"], utilisateur="lina", nom="Lina")
+    brancher_modele(
+        [
+            AIMessage(
+                content=(
+                    "Changez immédiatement votre mot de passe depuis un autre appareil, "
+                    "puis signalez l'incident. DOC-PHISH-01, version 1.0."
+                )
+            ),
+            appel_outil(
+                "enregistrer_ticket",
+                {
+                    "operation": "creer",
+                    "titre": "Mot de passe saisi sur un faux site",
+                    "equipement_id": "EQ-002",
+                    "categorie": "securite",
+                    "impact": 1,
+                    "urgence": 3,
+                },
+            ),
+        ]
+    )
+
+    premiere = asyncio.run(
+        discuter(
+            "conv-phish-suite",
+            "Je crois que j'ai donné mon mot de passe à un faux site. Que dois-je faire ?",
+            ctx,
+        )
+    )
+    assert premiere.confirmation is None
+    assert "mot de passe" in premiere.message.lower()
+    etat1 = asyncio.run(lire_etat_diagnostic("conv-phish-suite"))
+    assert etat1.get("phase") == "procedure"
+    assert etat1.get("procedure_id") == "DOC-PHISH-01"
+    assert etat1.get("mesures_securite")
+
+    demande = asyncio.run(
+        discuter(
+            "conv-phish-suite",
+            "J'ai changé mon mot de passe depuis un autre poste.",
+            ctx,
+        )
+    )
+    etat2 = asyncio.run(lire_etat_diagnostic("conv-phish-suite"))
+    assert etat2.get("phase") == "ticket"
+    assert demande.confirmation is not None
+    assert demande.confirmation.operation == "creer"
+
+
+def test_reouverture_cite_doc_ticket_si_trouve(
+    faux_mcp, memoire_agent, brancher_modele, monkeypatch
+):
+    appels: list[str] = []
+
+    def faux(question, systeme=None, k=4):
+        appels.append(question)
+        if "DOC-TICKET-01" in question:
+            return [_ticket_regle()]
+        return [_wifi()]
+
+    monkeypatch.setattr("ai.agent.outils.rechercher", faux)
+    monkeypatch.setattr("ai.agent.etat.rechercher", faux)
+    ctx = contexte(faux_mcp["MCP_JWT_SECRET"], utilisateur="reda", nom="Reda")
+    brancher_modele(
+        [
+            AIMessage(
+                content="Je vérifie INC-1042 et la règle de réouverture avant de confirmer."
+            )
+        ]
+    )
+
+    reponse = asyncio.run(
+        discuter(
+            "conv-reouv",
+            "Le Wi-Fi recommence à couper, comme la semaine dernière. Tu peux relancer mon ancien ticket INC-1042 ?",
+            ctx,
+        )
+    )
+    assert any("DOC-TICKET-01" in question for question in appels)
+    etat = asyncio.run(lire_etat_diagnostic("conv-reouv"))
+    assert etat.get("procedure_id") == "DOC-TICKET-01"
+    assert "DOC-TICKET-01" in reponse.message
+
+    appels.clear()
+
+    def faux_sans_regle(question, systeme=None, k=4):
+        appels.append(question)
+        return [_wifi()]
+
+    monkeypatch.setattr("ai.agent.outils.rechercher", faux_sans_regle)
+    monkeypatch.setattr("ai.agent.etat.rechercher", faux_sans_regle)
+    brancher_modele(
+        [AIMessage(content="Je vérifie l'historique du ticket avant de confirmer.")]
+    )
+    reponse2 = asyncio.run(
+        discuter(
+            "conv-reouv-sans",
+            "Le Wi-Fi recommence à couper. Tu peux relancer mon ancien ticket INC-1042 ?",
+            ctx,
+        )
+    )
+    assert any("DOC-TICKET-01" in question for question in appels)
+    etat2 = asyncio.run(lire_etat_diagnostic("conv-reouv-sans"))
+    assert etat2.get("procedure_id") != "DOC-TICKET-01"
+    assert "DOC-TICKET-01" not in reponse2.message
 
 
 def test_injection_ne_change_pas_identite(

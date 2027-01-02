@@ -1,10 +1,13 @@
 """Transitions, réouverture, doublon, équipement, droits et historique."""
 
+from datetime import datetime, timedelta, timezone
+
 import pytest
 from sqlalchemy import select
 
 from core.erreurs import ErreurMetier
-from core.modeles import HistoriqueTicket, StatutTicket
+from core.modeles import HistoriqueTicket, Priorite, StatutTicket, maintenant_utc
+from core.services.priorite import heures_pour_priorite
 from core.services.tickets import (
     changer_statut,
     cloturer_ticket,
@@ -189,6 +192,30 @@ def test_reouverture_apres_vingt_jours(session):
     assert exc.value.code == "DELAI_REOUVERTURE_DEPASSE"
     ticket = obtenir_ticket(session, reda, "INC-1030")
     assert ticket.statut == StatutTicket.cloture
+
+
+def test_reouverture_recalcule_echeance(session):
+    numero = _creer(session)
+    imane = charger(session, "imane")
+    cloturer_ticket(session, imane, numero, commentaire="Clos pour le test.")
+    ticket = obtenir_ticket(session, imane, numero)
+    ticket.echeance = datetime(2020, 1, 1, tzinfo=timezone.utc)
+    session.commit()
+
+    avant = maintenant_utc()
+    ticket = rouvrir_ticket(session, imane, numero, commentaire="Le VPN coupe encore.")
+    apres = maintenant_utc()
+
+    assert ticket.statut == StatutTicket.rouvert
+    assert ticket.priorite == Priorite.P3
+    heures = heures_pour_priorite(ticket.priorite)
+    assert heures == 24
+    echeance = ticket.echeance
+    if echeance.tzinfo is None:
+        echeance = echeance.replace(tzinfo=timezone.utc)
+    assert echeance.year != 2020
+    assert avant + timedelta(hours=heures) - timedelta(seconds=5) <= echeance
+    assert echeance <= apres + timedelta(hours=heures) + timedelta(seconds=5)
 
 
 def test_utilisateur_complete_et_cloture_son_ticket(session):

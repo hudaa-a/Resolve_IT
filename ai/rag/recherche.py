@@ -6,6 +6,17 @@ from ai.schemas import Source
 
 # Seuil calibré : questions couvertes >= 0.8652, hors sujet <= 0.8530.
 SEUIL_SIMILARITE = 0.86
+SYSTEMES_AUTORISES = frozenset({"windows", "macos", "linux", "tous"})
+
+
+def normaliser_systeme(systeme: str | None) -> str | None:
+    """Garde uniquement les systèmes du contrat. Toute autre valeur est ignorée."""
+    if systeme is None:
+        return None
+    valeur = str(systeme).strip().lower()
+    if not valeur or valeur not in SYSTEMES_AUTORISES:
+        return None
+    return valeur
 
 
 class Passage(Source):
@@ -49,6 +60,7 @@ def rechercher(question: str, systeme: str | None = None, k: int = 4) -> list[Pa
 
 
 def _filtre(systeme: str | None) -> dict:
+    systeme = normaliser_systeme(systeme)
     if not systeme:
         return {"statut": "actif"}
     return {

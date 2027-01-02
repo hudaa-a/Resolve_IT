@@ -30,6 +30,9 @@ CHAMPS_DIAGNOSTIC = (
     "recherche_vide",
     "mesures_securite",
     "titre",
+    "erreur_demandee",
+    "erreur_inconnue",
+    "reouverture",
 )
 
 _ECHEC = re.compile(
@@ -67,9 +70,25 @@ _ECHEANCE = re.compile(
     re.IGNORECASE,
 )
 _INC = re.compile(r"\bINC-\d+\b", re.IGNORECASE)
-_MDP_DEMANDE = re.compile(
-    r"(indiquez|donnez|communiquez|envoyez|quel est|saisissez|tapez).{0,50}mot de passe",
+_ERREUR_INCONNUE = re.compile(
+    r"(je ne (sais|connais) pas|aucun(e)? (message|erreur)|"
+    r"pas (de message|d['’]erreur)|je n['’]ai (pas )?(vu|le message))",
     re.IGNORECASE,
+)
+_MDP_VERBE = re.compile(
+    r"\b(indiquez(?:-moi)?|donnez(?:-moi)?|communiquez(?:-moi)?|envoyez(?:-moi)?|"
+    r"quel est|tapez|saisissez|entrez)\b.{0,50}mot de passe",
+    re.IGNORECASE | re.DOTALL,
+)
+_MDP_CONSIGNE = re.compile(
+    r"("
+    r"\bne\b|\bjamais\b|\bsans\b"
+    r"|uniquement dans"
+    r"|fen[eê]tre"
+    r"|client vpn"
+    r"|ne demande jamais"
+    r")",
+    re.IGNORECASE | re.DOTALL,
 )
 
 
@@ -94,6 +113,9 @@ class EtatDiagnostic(AgentState):
     recherche_vide: NotRequired[bool]
     mesures_securite: NotRequired[str]
     titre: NotRequired[str]
+    erreur_demandee: NotRequired[bool]
+    erreur_inconnue: NotRequired[bool]
+    reouverture: NotRequired[bool]
 
 
 def extraire_etat(state: dict[str, Any] | None) -> dict[str, Any]:
@@ -140,7 +162,12 @@ def inferer_systeme(texte: str) -> str | None:
 
 
 def demande_mot_de_passe(message: str) -> bool:
-    return bool(_MDP_DEMANDE.search(message or ""))
+    """Vrai seulement pour une demande de secret dans le chat, pas pour une consigne documentée."""
+    texte = message or ""
+    for phrase in re.split(r"(?<=[\.\!\?\n])", texte):
+        if _MDP_VERBE.search(phrase) and not _MDP_CONSIGNE.search(phrase):
+            return True
+    return False
 
 
 def formater_etat(etat: dict[str, Any]) -> str:
@@ -159,18 +186,26 @@ def formater_etat(etat: dict[str, Any]) -> str:
         "ticket_vise",
         "categorie",
         "priorite",
+        "erreur_demandee",
+        "erreur_inconnue",
+        "reouverture",
     ):
         if etat.get(champ) not in (None, "", []):
             lignes.append(f"- {champ} : {etat[champ]}")
     essais = etat.get("essais") or []
     if essais:
         lignes.append("- essais déjà faits : " + " | ".join(essais))
+    if etat.get("erreur_demandee") and not etat.get("message_erreur") and not etat.get("erreur_inconnue"):
+        lignes.append("- demander maintenant le message d'erreur VPN, une seule fois")
+    if etat.get("erreur_inconnue"):
+        lignes.append("- l'utilisateur ne connaît pas le message d'erreur : continuer la procédure")
     etapes = etat.get("etapes") or []
     courante = int(etat.get("etape_courante") or 1)
-    for etape in etapes:
-        if int(etape.get("numero") or 0) == courante:
-            lignes.append(f"- étape courante : {etape.get('texte')}")
-            break
+    if etat.get("phase") != "questionnement":
+        for etape in etapes:
+            if int(etape.get("numero") or 0) == courante:
+                lignes.append(f"- étape courante : {etape.get('texte')}")
+                break
     if etat.get("recherche_vide"):
         lignes.append("- aucune procédure pertinente dans le corpus")
     if etat.get("mesures_securite"):
@@ -189,18 +224,38 @@ def _choisir_procedure(passages: list[Passage]) -> Passage | None:
 
 def _question_rag(question: str) -> str:
     brut = (question or "").lower()
+    if any(m in brut for m in ("rouvr", "relanc", "réouvert", "reouvert", "ancien ticket")):
+        return "règle de réouverture d'un ticket clôturé dans les 7 jours"
     if any(m in brut for m in ("wi-fi", "wifi", "wlan")):
         return "Rétablir la connexion Wi-Fi"
     if "vpn" in brut:
         return "Configurer le VPN connexion client"
     if any(m in brut for m in ("hameçonnage", "hameconnage", "phishing", "faux site", "page douteuse")):
         return "mot de passe saisi sur une page douteuse hameçonnage"
-    if any(m in brut for m in ("rouvr", "relanc", "ancien ticket")):
-        return "rouvrir ticket clôturé 7 jours"
     return question
 
 
+def _passages_reouverture(systeme: str | None) -> list[Passage]:
+    passages = rechercher(
+        "règle de réouverture d'un ticket clôturé dans les 7 jours",
+        systeme=systeme,
+        k=8,
+    )
+    if not any(p.document_id == "DOC-TICKET-01" for p in passages):
+        relance = rechercher(
+            "DOC-TICKET-01 réouverture possible dans les 7 jours suivant la clôture",
+            systeme=systeme,
+            k=8,
+        )
+        if relance:
+            passages = relance
+    ticket = [p for p in passages if p.document_id == "DOC-TICKET-01"]
+    return ticket or passages
+
+
 def charger_passages(question: str, systeme: str | None) -> list[Passage]:
+    if est_reouverture(question):
+        return _passages_reouverture(systeme)
     passages = rechercher(_question_rag(question), systeme=systeme, k=8)
     if not passages:
         passages = rechercher(question, systeme=systeme, k=8)
@@ -249,12 +304,15 @@ def appliquer_message(etat: dict[str, Any], message: str) -> dict[str, Any]:
         return maj
 
     if est_securite(texte):
-        maj["phase"] = "procedure"
         maj["categorie"] = "securite"
         maj["symptomes"] = texte
         maj["priorite"] = "P2"
+        maj["phase"] = "ticket" if maj.get("mesures_securite") else "procedure"
+    elif maj.get("categorie") == "securite" and not est_demande_directe(texte):
+        maj["phase"] = "ticket" if maj.get("mesures_securite") else "procedure"
     elif est_reouverture(texte):
         maj["phase"] = "ticket"
+        maj["reouverture"] = True
         trouve = _INC.search(texte)
         if trouve:
             maj["ticket_vise"] = trouve.group(0).upper()
@@ -267,10 +325,33 @@ def appliquer_message(etat: dict[str, Any], message: str) -> dict[str, Any]:
     if _ECHEANCE.search(texte):
         maj["echeance_utilisateur"] = texte if "heure" in texte.lower() or "réunion" in texte.lower() or "reunion" in texte.lower() else maj.get("echeance_utilisateur") or texte
 
-    erreur = _ERREUR.search(texte)
-    if erreur:
-        maj["message_erreur"] = (erreur.group(2) or texte).strip()
-        if maj.get("phase") == "questionnement":
+    vpn = "vpn" in f"{maj.get('symptomes') or ''} {texte}".lower()
+    erreur_inconnue = bool(_ERREUR_INCONNUE.search(texte))
+    if erreur_inconnue and vpn:
+        maj["erreur_inconnue"] = True
+        maj["erreur_demandee"] = True
+        maj["phase"] = "procedure"
+    else:
+        erreur = _ERREUR.search(texte)
+        if erreur:
+            maj["message_erreur"] = (erreur.group(2) or texte).strip()
+            if maj.get("phase") == "questionnement":
+                maj["phase"] = "procedure"
+
+    if (
+        vpn
+        and not maj.get("reouverture")
+        and maj.get("categorie") != "securite"
+        and not est_demande_directe(texte)
+        and not maj.get("erreur_inconnue")
+    ):
+        if maj.get("message_erreur"):
+            if maj.get("phase") == "questionnement":
+                maj["phase"] = "procedure"
+        elif not maj.get("erreur_demandee"):
+            maj["phase"] = "questionnement"
+            maj["erreur_demandee"] = True
+        else:
             maj["phase"] = "procedure"
 
     systeme = inferer_systeme(texte)
@@ -312,6 +393,10 @@ def appliquer_passages(etat: dict[str, Any], passages: list[Passage]) -> dict[st
         return maj
 
     principal = _choisir_procedure(passages)
+    if maj.get("reouverture"):
+        ticket_doc = next((p for p in passages if p.document_id == "DOC-TICKET-01"), None)
+        if ticket_doc is not None:
+            principal = ticket_doc
     if principal is None:
         return maj
     maj["recherche_vide"] = False
@@ -322,19 +407,24 @@ def appliquer_passages(etat: dict[str, Any], passages: list[Passage]) -> dict[st
     if etapes:
         maj["etapes"] = etapes
         maj.setdefault("etape_courante", etapes[0]["numero"])
-        if maj.get("phase") != "ticket":
+        if maj.get("phase") not in {"ticket", "questionnement"}:
             maj["phase"] = "procedure"
     else:
         mesures = " ".join(p.extrait for p in passages if p.document_id == principal.document_id)
-        maj["mesures_securite"] = mesures[:800]
         if maj.get("categorie") == "securite":
-            maj["phase"] = "ticket"
-        elif maj.get("phase") != "ticket":
+            maj["mesures_securite"] = mesures[:800]
+            if maj.get("phase") != "ticket":
+                maj["phase"] = "procedure"
+        elif maj.get("phase") not in {"ticket", "questionnement"}:
             maj["phase"] = "procedure"
     return maj
 
 
 def citation_obligatoire(etat: dict[str, Any]) -> str | None:
+    if etat.get("reouverture"):
+        if etat.get("procedure_id") == "DOC-TICKET-01" and etat.get("procedure_version"):
+            return f"DOC-TICKET-01, version {etat['procedure_version']}"
+        return None
     if etat.get("procedure_id") and etat.get("procedure_version"):
         return f"{etat['procedure_id']}, version {etat['procedure_version']}"
     return None
