@@ -75,6 +75,27 @@ def _texte_final(messages: list) -> str:
     return ""
 
 
+def _messages_du_tour(messages: list) -> list:
+    debut = 0
+    for index, message in enumerate(messages):
+        type_msg = getattr(message, "type", None)
+        if type_msg == "human":
+            debut = index + 1
+        elif isinstance(message, tuple) and message and message[0] == "user":
+            debut = index + 1
+    return messages[debut:]
+
+
+def _texte_tour_courant(messages: list) -> str:
+    """Texte produit pendant ce tour, y compris s'il accompagne un appel d'outil."""
+    for message in reversed(_messages_du_tour(messages)):
+        if isinstance(message, AIMessage):
+            texte = str(message.text).strip()
+            if texte:
+                return texte
+    return ""
+
+
 def _sources(passages: list[Passage]) -> list[Source]:
     vues: set[tuple[str, str | None]] = set()
     sources: list[Source] = []
@@ -150,9 +171,12 @@ def _reponse(
 ) -> ReponseAgent:
     interrompus = _interrompus(resultat)
     confirmation = _confirmation_depuis_interrupt(interrompus[0]) if interrompus else None
-    message = _texte_final(resultat.get("messages") or [])
-    if confirmation and not message:
-        message = MSG_CONFIRMATION
+    messages = resultat.get("messages") or []
+    if confirmation:
+        # Ne jamais réutiliser le texte du tour précédent pendant une confirmation.
+        message = _texte_tour_courant(messages) or MSG_CONFIRMATION
+    else:
+        message = _texte_final(messages)
     if not mcp_disponible:
         message = f"{MSG_MCP}\n\n{message}".strip() if message else MSG_MCP
     if not message:

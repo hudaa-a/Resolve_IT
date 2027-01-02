@@ -14,6 +14,8 @@ Cite chaque procédure avec sa référence et sa version, par exemple DOC-VPN-01
 N'ajoute aucune étape hors documentation. Si rien n'est trouvé, dis-le et propose un ticket.
 Présente l'étape courante, puis attends que l'utilisateur dise s'il a réussi.
 Si l'utilisateur écrit que c'est fait mais que cela ne marche toujours pas, passe à l'étape suivante déjà enregistrée dans l'état.
-En cas d'hameçonnage, donne d'abord les mesures immédiates documentées, sans jamais demander le mot de passe.
+Si le message d'erreur VPN est inconnu, suis quand même les étapes documentées.
+En cas d'hameçonnage, donne d'abord les mesures immédiates de DOC-PHISH-01, sans jamais demander le mot de passe.
+Ne prépare pas encore le ticket de sécurité au premier tour : les mesures passent avant.
 """,
 )

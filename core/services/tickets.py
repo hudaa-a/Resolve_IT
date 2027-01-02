@@ -460,6 +460,8 @@ def _changer(
         ticket.cloture_le = maintenant
     elif cible == StatutTicket.rouvert:
         ticket.cloture_le = None
+        # Nouvelle échéance selon la priorité actuelle et les durées de CONTRATS.md.
+        ticket.echeance = maintenant + timedelta(hours=heures_pour_priorite(ticket.priorite))
     _ajouter_historique(
         session,
         ticket,
